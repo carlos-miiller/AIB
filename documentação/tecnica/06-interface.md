@@ -485,7 +485,7 @@ fica no monitor primário, centralizado, 45 px acima da barra de tarefas
     (`NotaMarkdown.LinhasAlteradas`, via LCS).
   - **Grupo do orbe (A18) e restauração:** ativar uma `JanelaDaNota` dispara `Deactivated` no orbe.
     No `Deactivated` do orbe, das flutuantes ou de qualquer nota, `ConferirFoco` adia em
-    `DispatcherPriority.Input` e só fecha a barra se `PerdeuFoco` indicar que nenhuma janela do
+    `DispatcherPriority.Background` (depois da entrada pendente, quando a outra janela já está ativa) e só fecha a barra se `PerdeuFoco` indicar que nenhuma janela do
     grupo está ativa. Fechar a barra (clique fora de todas ou `Esc`) esconde as janelas abertas;
     reabrir a barra devolve as que estavam abertas na mesma ordem. Fechar pelo X descarta a janela
     para que ela não volte com a barra. Quando a conversa entra na tela (`DeveAparecer` falso) e o
@@ -794,7 +794,7 @@ desligar o orbe, `Flutuantes.Soltar` desfaz a posse antes do `Close`, que senão
 a pergunta na tela.
 Ir da barra para a pergunta ou para uma `JanelaDaNota` não fecha a barra: o `Deactivated` do orbe,
 das flutuantes e das notas passa por `ShadowAssistantWindow.ConferirFoco` (adiado em prioridade
-`Input`), que só fecha se nem a barra nem nenhuma janela do grupo ficou ativa (`PerdeuFoco`).
+`Background`), que só fecha se nem a barra nem nenhuma janela do grupo ficou ativa (`PerdeuFoco`).
 O aviso de resposta pronta fecha quando a conversa dele abre por qualquer caminho (janela visível,
 ou `ShadowAssistantWindow.BarraAberta` para o Shadow), via `Flutuantes.Fechar`, que também o tira
 da fila se ainda esperava a vez; um aviso novo da mesma conversa substitui o antigo.

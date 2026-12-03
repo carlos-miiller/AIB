@@ -409,7 +409,7 @@ public partial class ShadowAssistantWindow : Window
 
     /// <summary>
     /// O foco saiu da barra ou de uma janela do grupo (A18: orbe, perguntas flutuantes e notas):
-    /// adia em prioridade Input e fecha a barra só se NENHUMA janela do grupo ficou ativa.
+    /// adia em prioridade Background e fecha a barra só se NENHUMA janela do grupo ficou ativa.
     /// <para>
     /// Visto no uso (19/10 e 21/10/2026) e previsto em A18: clicar numa janela de nota ou de
     /// confirmação dispara <c>Deactivated</c> no orbe antes de a outra janela se declarar ativa.
@@ -420,7 +420,9 @@ public partial class ShadowAssistantWindow : Window
     {
         if (_fechando || !_emModoBarra) return;
 
-        Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
+        // Background, não Input: roda DEPOIS da entrada pendente, quando a outra janela do
+        // grupo já se declarou ativa. Foi com Background que o caso de 19/10 e 21/10 sumiu.
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
         {
             if (_fechando || !_emModoBarra) return;
             bool menuComFoco = MenuDeNotas.IsOpen && MenuDeNotas.IsKeyboardFocusWithin;
