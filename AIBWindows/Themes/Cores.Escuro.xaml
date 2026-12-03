@@ -88,7 +88,8 @@
     <SolidColorBrush x:Key="AccentFill08Brush"  Color="#149B51E0"/>  <!-- hover de item de arquivo -->
     <SolidColorBrush x:Key="AccentFill10Brush"  Color="#1A9B51E0"/>  <!-- hover de botão outline -->
     <SolidColorBrush x:Key="AccentFill12Brush"  Color="#1F9B51E0"/>  <!-- aba ativa, caixa de ícone -->
-    <SolidColorBrush x:Key="AccentFill14Brush"  Color="#249B51E0"/>  <!-- pill de nível -->
+    <SolidColorBrush x:Key="AccentFill14Brush"  Color="#249B51E0"/>  <!-- pill de nível e selo "aberta" nas notas -->
+    <SolidColorBrush x:Key="NotaDestaqueBrush"  Color="#3D9B51E0"/>  <!-- destaque temporário (1,6s) de linhas alteradas na nota -->
     <SolidColorBrush x:Key="AccentRing25Brush"  Color="#409B51E0"/>  <!-- anel do spinner -->
     <SolidColorBrush x:Key="AccentEdge24Brush"  Color="#3D9B51E0"/>  <!-- borda da caixa de ícone -->
     <SolidColorBrush x:Key="AccentFill07Brush"  Color="#129B51E0"/>  <!-- cartão de e-mail em contexto (§3.11) -->
