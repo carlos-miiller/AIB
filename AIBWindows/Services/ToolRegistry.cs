@@ -18,6 +18,7 @@ public class ToolRegistry
     private readonly Dictionary<string, ITool> _tools = new(StringComparer.OrdinalIgnoreCase);
     private readonly IConfirmationPrompt? _confirmationPrompt;
     private readonly SettingsService? _settingsService;
+    private readonly Notas? _notas;
 
     /// <summary>
     /// O que o modelo recebe quando o usuário recusa no cartão. Constante porque quem lê o
@@ -32,10 +33,12 @@ public class ToolRegistry
     /// </param>
     public ToolRegistry(
         IConfirmationPrompt? confirmationPrompt = null,
-        SettingsService? settingsService = null)
+        SettingsService? settingsService = null,
+        Notas? notas = null)
     {
         _confirmationPrompt = confirmationPrompt;
         _settingsService = settingsService;
+        _notas = notas;
         RegisterNativeTools();
     }
 
@@ -551,7 +554,7 @@ public class ToolRegistry
             new FileTool(),
             new LembrarTool(),
             new LembreteTool(),
-            new NotaTool(),
+            new NotaTool(_notas),
             new DocTool(autor: () => _settingsService?.LoadSettings().ActiveCharacter ?? "AIB"),
 
             // O Edge só abre na primeira chamada: construir aqui não toca disco nem processo.

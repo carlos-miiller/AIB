@@ -24,7 +24,8 @@ confirmação antes de ação destrutiva, tooltip fora de área rolável, chips 
 | `ConfirmCardView.xaml.cs` | `UserControl` | Cartão de confirmação de ação destrutiva, dentro da conversa |
 | `ToolChainView.xaml.cs` | `UserControl` | Cadeia de ações de uma fala da IA |
 | `SidePanelWindow.xaml.cs` | `Window` | Painel lateral: histórico, arquivos no contexto, histórico de ações |
-| `ShadowAssistantWindow.xaml.cs` | `Window` | O orbe do Shadow Assistant |
+| `ShadowAssistantWindow.xaml.cs` + `ShadowAssistantWindow.Notas.cs` | `Window` | O orbe do Shadow Assistant, o botão e o menu de notas |
+| `JanelaDaNota.xaml.cs` | `Window` | Janela flutuante de uma nota em Markdown (uma por nota aberta, `Owner` = orbe) |
 | `MailListItem.xaml.cs` | `UserControl` | Item de e-mail, usado no modo e-mail e no orbe |
 | `AvisoWindow.xaml.cs` | `Window` | Aviso flutuante (triagem, resposta, rajada, lembrete), pela fila das flutuantes |
 | `FirstRunWindow.xaml.cs` | `Window` | Primeiro arranque (assistente em cinco passos) |
@@ -444,10 +445,55 @@ fica no monitor primário, centralizado, 45 px acima da barra de tarefas
   tinha sido dito, ou "Parei.". Enquanto o turno roda o Enter não envia: o texto fica no campo.
 - **Segredo na mensagem:** o valor que já está no `Cofre` vai como `[cofre: nome]`. Outro trecho
   com cara de segredo (`SegredoNaMensagem`) segura o primeiro Enter e mostra `AvisoDeSegredo`
-  abaixo da barra, à esquerda, em uma linha e com a mesma margem negativa do contador ("Parece
-  um segredo. Enter de novo envia assim · guarde em Configurações › Cofre"; o porquê na dica). O
-  segundo Enter com o mesmo texto envia; mexer no texto desfaz o aviso. A barra não tem lugar
-  para o alerta inteiro da janela de chat.
+  ocupando a linha flutuante inteira abaixo da barra (margens 16 a 16), escondendo o botão `Notas`
+  e o `Contador` enquanto aparece ("Parece um segredo. Enter de novo envia assim · guarde em
+  Configurações › Cofre"; o porquê na dica). O segundo Enter com o mesmo texto envia; mexer no
+  texto ou fechar a barra desfaz o aviso. A barra não tem lugar para o alerta inteiro da janela de
+  chat.
+- **Notas da IA** (`ShadowAssistantWindow.Notas.cs`, `JanelaDaNota.xaml.cs`,
+  `Services/Notas/NotaMarkdown.cs`, `NotaGeometria.cs` — `shadow-assistant.html` §4.11 e A18):
+  - **Instância única:** `App.OnStartup` cria uma única `Notas` (depois de `ApplyFromSettings`),
+    passa-a ao `ToolRegistry` (`NotaTool`) e a liga ao orbe pela propriedade `Notas` (fora do
+    construtor, para os testes sem `Notas` seguirem sem o botão). Sem `Notas`, `BotaoNotas` não
+    aparece.
+  - **Botão `Notas`:** na linha flutuante abaixo da barra, à esquerda (com `Contador` à direita),
+    altura 24, só com a barra aberta e sem `AvisoDeSegredo`. Mostra ponto lilás de 6 px quando há
+    nota nova ou alterada ainda não vista. O estado "visto" fica em memória: tudo que existe no
+    arranque conta como visto, e a nota passa a vista ao abrir a janela dela ou quando a janela já
+    aberta exibe a atualização.
+  - **Menu (`MenuDeNotas`):** `Popup` não ativável (`StaysOpen="False"`), abre para cima ancorado
+    no botão (largura 300, altura até 340 com rolagem escondida, `GlassBrush` + `BorderCardBrush`
+    + `BarShadow` em camada irmã). Lista da mais recente para a mais antiga, com ponto lilás nas
+    não vistas, fundo `ReadFill05Brush` e selo "aberta" (`AccentFill14Brush`) na que tem janela
+    aberta; sem notas mostra `"Nenhuma nota ainda."`. Fecha com `Esc` (quando aberto, `Esc` fecha
+    só o menu), clique fora ou ao escolher. Lixeira em cada item troca o item por confirmação
+    inline `"Apagar <título>?"` + `Apagar` (`DangerBrush`) / `Cancelar` (foco inicial em
+    `Cancelar`; `Esc` ou clique fora cancela); `Apagar` chama `Notas.Apagar` e fecha a janela da
+    nota.
+  - **Janela da nota (`JanelaDaNota`):** uma `Window` sem chrome por nota aberta (`WindowChrome`
+    com `CaptionHeight=40` e `ResizeBorderThickness=6`, `Topmost`, `ShowInTaskbar=False`,
+    `Owner` = orbe). Abre em 440×480 à direita da barra com a base alinhada à base dela; as
+    seguintes abrem em cascata de 28 px para cima/esquerda (`NotaGeometria.PosicaoInicial`);
+    mínimo 320×240. Posição e tamanho ficam lembrados por nota em memória e são puxados para
+    dentro da `WorkArea` (`NotaGeometria.Limitar`) ao reabrir ou quando os monitores/DPI mudam.
+    Escolher no menu uma nota já aberta traz a janela dela para a frente sem duplicar. O corpo
+    traz a linha de meta (hora, fonte e `"marcar aqui não altera a fonte"`) e renderiza o
+    subconjunto `## seção`, `- [ ]` / `- [x]`, `- lista`, `**negrito**` e `` `código` ``
+    (`NotaMarkdown`). Cada checkbox chama `Notas.Marcar(id, linha, feita)` com o índice base 0 de
+    `Nota.Texto`; o usuário não edita o texto. Quando a nota muda com a janela aberta, ela
+    recarrega e acende em lilás (`NotaDestaqueBrush`) por 1,6 s as linhas novas ou alteradas
+    (`NotaMarkdown.LinhasAlteradas`, via LCS).
+  - **Grupo do orbe (A18) e restauração:** ativar uma `JanelaDaNota` dispara `Deactivated` no orbe.
+    No `Deactivated` do orbe, das flutuantes ou de qualquer nota, `ConferirFoco` adia em
+    `DispatcherPriority.Background` (depois da entrada pendente, quando a outra janela já está ativa) e só fecha a barra se `PerdeuFoco` indicar que nenhuma janela do
+    grupo está ativa. Fechar a barra (clique fora de todas ou `Esc`) esconde as janelas abertas;
+    reabrir a barra devolve as que estavam abertas na mesma ordem. Fechar pelo X descarta a janela
+    para que ela não volte com a barra. Quando a conversa entra na tela (`DeveAparecer` falso) e o
+    orbe é escondido, as janelas de nota somem e voltam junto com ele.
+  - **A pasta manda:** `Notas.Mudou` (evento do `FileSystemWatcher`, fora da thread de UI) passa
+    pelo `Dispatcher` para `SincronizarNotas`: atualiza o menu e o ponto, recarrega janelas
+    abertas e fecha (sem lembrar) a janela de qualquer nota apagada fora do AIB. Os handlers são
+    desinscritos no `OnClosed` do orbe.
 - **Enviar** pela barra dispara `MensagemEnviada`, e o turno roda na **conversa do orbe**
   (`Services/ConversaDoOrbe`), separada da janela: um `ConversationService` em sessão fixa
   (`memory/shadow`, fora de `sessions/`: é uma só), reaberto de onde parou no arranque, fora do `chat_history.json` e sem
@@ -746,9 +792,9 @@ Com o orbe na tela, a flutuante nasce com ele de **dono** (`Flutuantes.Dono`/`Ex
 Topmost, e reabrir a barra do Shadow punha o orbe por cima da confirmação que ele mesmo pediu. Ao
 desligar o orbe, `Flutuantes.Soltar` desfaz a posse antes do `Close`, que senão fecharia (e recusaria)
 a pergunta na tela.
-Ir da barra para a pergunta não fecha a barra: o `Deactivated` do orbe (e o da flutuante) passa por
-`ShadowAssistantWindow.ConferirFoco`, que espera o foco pousar e só fecha se nem a barra nem uma
-janela dela ficou ativa (`PerdeuFoco`).
+Ir da barra para a pergunta ou para uma `JanelaDaNota` não fecha a barra: o `Deactivated` do orbe,
+das flutuantes e das notas passa por `ShadowAssistantWindow.ConferirFoco` (adiado em prioridade
+`Background`), que só fecha se nem a barra nem nenhuma janela do grupo ficou ativa (`PerdeuFoco`).
 O aviso de resposta pronta fecha quando a conversa dele abre por qualquer caminho (janela visível,
 ou `ShadowAssistantWindow.BarraAberta` para o Shadow), via `Flutuantes.Fechar`, que também o tira
 da fila se ainda esperava a vez; um aviso novo da mesma conversa substitui o antigo.

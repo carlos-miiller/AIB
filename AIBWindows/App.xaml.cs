@@ -37,6 +37,7 @@ public partial class App : System.Windows.Application
     private readonly System.Net.Http.HttpClient _httpClient = new() { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
 
     private SettingsService _settingsService = null!;
+    private Notas _notas = null!;
     private ToolRegistry _toolRegistry = null!;
     private ChatConfirmationPrompt _confirmationPrompt = null!;
     private TokenCounter _tokenCounter = null!;
@@ -121,7 +122,8 @@ public partial class App : System.Windows.Application
         var orbe = new ShadowAssistantWindow
         {
             NomeDoAgente = configuracoes.ActiveCharacter,
-            TetoDeEmails = configuracoes.ShadowMailPreviewCount
+            TetoDeEmails = configuracoes.ShadowMailPreviewCount,
+            Notas = _notas
         };
 
         // "Leu e não respondeu" pesa menos que "nem viu" no aprendizado da iniciativa.
@@ -687,7 +689,12 @@ public partial class App : System.Windows.Application
                 // janela, ficam sem selo.
                 pedido => Dispatcher.InvokeAsync(() => SenhaDoTerminalDialog.PerguntarAsync(pedido,
                     shadow: _conversaDoOrbe?.Ocupada == true && _chatWindow?.Ocupada != true)).Task.Unwrap());
-            _toolRegistry = new ToolRegistry(_confirmationPrompt, _settingsService);
+            // Uma instância de Notas para a ferramenta e o orbe, depois de ApplyFromSettings
+            // para enxergar a pasta de dados configurada.
+            _notas = new Notas();
+            Exit += (_, _) => _notas?.Dispose();
+
+            _toolRegistry = new ToolRegistry(_confirmationPrompt, _settingsService, _notas);
             _tokenCounter = new TokenCounter();
             _healer = new RegexToolCallHealer();
             _providerFactory = new ChatProviderFactory(_httpClient, _healer);
@@ -946,6 +953,7 @@ public partial class App : System.Windows.Application
     {
         try { Services.Navegador.NavegadorService.Padrao.DisposeAsync().AsTask().Wait(5000); } catch { }
 
+        _notas?.Dispose();
         _registro?.Dispose();
         _registro = null;
         _notifyIcon?.Dispose();

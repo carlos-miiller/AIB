@@ -251,12 +251,12 @@ public partial class ShadowAssistantWindow : Window
         // §5.3 — clique fora volta ao orbe. Deactivated cobre o caso de o usuário ir
         // trabalhar em outra janela sem clicar em lugar nenhum aqui.
         Deactivated += (_, _) => ConferirFoco();
+        IsVisibleChanged += (_, _) => AoMudarVisibilidadeOrbe(IsVisible);
 
         PreviewKeyDown += (_, e) =>
         {
-            if (e.Key == Key.Escape && _emModoBarra)
+            if (e.Key == Key.Escape && TratarEscape())
             {
-                FecharBarra();
                 e.Handled = true;
             }
         };
@@ -290,13 +290,21 @@ public partial class ShadowAssistantWindow : Window
     }
 
     private void AoMudarAsTelas(object? sender, EventArgs e) =>
-        Dispatcher.BeginInvoke(new Action(Reposicionar));
+        Dispatcher.BeginInvoke(new Action(() =>
+        {
+            Reposicionar();
+            ReposicionarNotasNaTela();
+        }));
 
     private void AoMudarParametroDoSistema(object? sender, PropertyChangedEventArgs e)
     {
         // A barra de tarefas apareceu, sumiu ou mudou de borda.
         if (e.PropertyName == nameof(SystemParameters.WorkArea))
-            Dispatcher.BeginInvoke(new Action(Reposicionar));
+            Dispatcher.BeginInvoke(new Action(() =>
+            {
+                Reposicionar();
+                ReposicionarNotasNaTela();
+            }));
     }
 
     /// <summary>
@@ -313,6 +321,7 @@ public partial class ShadowAssistantWindow : Window
         _fechando = true;
         SystemEvents.DisplaySettingsChanged -= AoMudarAsTelas;
         SystemParameters.StaticPropertyChanged -= AoMudarParametroDoSistema;
+        AoFecharOrbeNotas();
 
         // Animação pendente morre junto com a janela. O morph dura 0,28s e o hover 0,15s;
         // fechar o orbe no meio de um deles deixaria o relógio do WPF mirando elementos de uma
@@ -358,13 +367,15 @@ public partial class ShadowAssistantWindow : Window
         VisualStateManager.GoToElementState(Palco, "Barra", true);
         AnimarMargemDaCelula(MargemNaBarra, DuracaoDoMorph, EasingMode.EaseOut);
         AtualizarAnelDeProgresso();
-        AtualizarContador();
+        AtualizarFlutuantes();
 
         // A pilha volta com o que já estava nela. Fechar a barra ESCONDE as bolhas; só o X
         // descarta. Sem isto, sair da barra por um clique fora apagava a resposta que o
         // usuário tinha acabado de pedir, e reabrir dava uma barra vazia.
         if (_falas.Count > 0) MostrarPilha(true);
         Surgir(Contador);
+        if (BotaoNotas.Visibility == Visibility.Visible) Surgir(BotaoNotas);
+        AoAbrirBarraNotas();
 
         BarraAberta?.Invoke();
 
@@ -397,26 +408,31 @@ public partial class ShadowAssistantWindow : Window
     }
 
     /// <summary>
-    /// O foco saiu da barra ou de uma janela dela: fecha só se ele saiu do orbe de vez.
+    /// O foco saiu da barra ou de uma janela do grupo (A18: orbe, perguntas flutuantes e notas):
+    /// adia em prioridade Background e fecha a barra só se NENHUMA janela do grupo ficou ativa.
     /// <para>
-    /// Visto no uso (19/10 e de novo 21/10/2026): o Shadow pede confirmação, a janela da
-    /// pergunta toma o foco e a barra fechava, como se o usuário tivesse clicado fora. A
-    /// pergunta é do orbe (nasce com ele de dono, <see cref="Flutuantes.Exibir"/>): ir para ela
-    /// não é sair. A conferência espera o foco pousar, porque no Deactivated a outra janela
-    /// ainda não está ativa.
+    /// Visto no uso (19/10 e 21/10/2026) e previsto em A18: clicar numa janela de nota ou de
+    /// confirmação dispara <c>Deactivated</c> no orbe antes de a outra janela se declarar ativa.
+    /// Esperar o foco pousar evita fechar a barra ao alternar dentro do próprio grupo.
     /// </para>
     /// </summary>
     public void ConferirFoco()
     {
+        if (_fechando || !_emModoBarra) return;
+
+        // Background, não Input: roda DEPOIS da entrada pendente, quando a outra janela do
+        // grupo já se declarou ativa. Foi com Background que o caso de 19/10 e 21/10 sumiu.
         Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
         {
-            if (PerdeuFoco(IsActive, OwnedWindows.Cast<Window>().Select(w => w.IsActive))) FecharBarra();
+            if (_fechando || !_emModoBarra) return;
+            bool menuComFoco = MenuDeNotas.IsOpen && MenuDeNotas.IsKeyboardFocusWithin;
+            if (PerdeuFoco(IsActive || menuComFoco, JanelasDoGrupoAtivas())) FecharBarra();
         });
     }
 
-    /// <summary>Nem a barra nem nenhuma janela dela está ativa.</summary>
-    public static bool PerdeuFoco(bool ativa, IEnumerable<bool> donasAtivas) =>
-        !ativa && !donasAtivas.Any(a => a);
+    /// <summary>Nem a barra nem nenhuma janela do grupo (flutuantes ou notas) está ativa.</summary>
+    public static bool PerdeuFoco(bool ativa, IEnumerable<bool> grupoAtivas) =>
+        !ativa && !grupoAtivas.Any(a => a);
 
     /// <summary>§6 reverso — a barra volta a ser círculo.</summary>
     public void FecharBarra()
@@ -424,11 +440,14 @@ public partial class ShadowAssistantWindow : Window
         if (!_emModoBarra) return;
 
         _emModoBarra = false;
+        _segredoAvisado = null;
+        _avisoSegredoVisivel = false;
         AlturaPedidaDaBarra = AlturaDaBarraDeUmaLinha;
+        AoFecharBarraNotas();
         VisualStateManager.GoToElementState(Palco, "Orbe", true);
         AnimarMargemDaCelula(MargemQueCentraliza(LarguraDaCelula()), TimeSpan.FromSeconds(0.22), EasingMode.EaseIn);
         AtualizarAnelDeProgresso();
-        AtualizarContador();
+        AtualizarFlutuantes();
 
         // O que foi digitado e não enviado fica no campo, qualquer que seja o tamanho: só
         // Enviar o esvazia. Antes o rascunho de até 40 caracteres era descartado aqui, e um
@@ -499,7 +518,8 @@ public partial class ShadowAssistantWindow : Window
         if (_segredoAvisado != null && Campo.Text.Trim() != _segredoAvisado)
         {
             _segredoAvisado = null;
-            AvisoDeSegredo.Visibility = Visibility.Collapsed;
+            _avisoSegredoVisivel = false;
+            AtualizarFlutuantes();
         }
         AjustarAlturaDepois();
     }
@@ -611,13 +631,27 @@ public partial class ShadowAssistantWindow : Window
         AIB.Ui.ContadorDeTokens.Escrever(Contador, r);
         Contador.ToolTip = DicaDoContador(r);
         _temTokens = true;
-        AtualizarContador();
+        AtualizarFlutuantes();
     }
 
     private bool _temTokens;
+    private bool _avisoSegredoVisivel;
 
-    private void AtualizarContador() =>
-        Contador.Visibility = _temTokens && _emModoBarra ? Visibility.Visible : Visibility.Collapsed;
+    /// <summary>
+    /// Linha flutuante abaixo da barra (§4.9, §4.10, §4.11): o aviso de segredo ocupa a linha
+    /// inteira e esconde o botão Notas e o Contador enquanto aparece.
+    /// </summary>
+    private void AtualizarFlutuantes()
+    {
+        AvisoDeSegredo.Visibility = _avisoSegredoVisivel ? Visibility.Visible : Visibility.Collapsed;
+        Contador.Visibility = _temTokens && _emModoBarra && !_avisoSegredoVisivel
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        BotaoNotas.Visibility = _notas != null && _emModoBarra && !_avisoSegredoVisivel
+            ? Visibility.Visible
+            : Visibility.Collapsed;
+        AtualizarBotaoNotas();
+    }
 
     /// <summary>A conta atrás do número, curta: a barra não tem /memoria para o detalhe.</summary>
     public static string DicaDoContador(TokenReport r)
@@ -689,11 +723,13 @@ public partial class ShadowAssistantWindow : Window
             AvisoDeSegredo.Text = "Parece um segredo. Enter de novo envia assim · guarde em Configurações › Cofre";
             AvisoDeSegredo.ToolTip = $"Isto parece {achados[0].Tipo}. Enviado assim, vai ao provedor do modelo e fica no "
                                      + "histórico. Guardado no cofre (Configurações › Cofre), a IA usa pelo nome sem ver o valor.";
-            AvisoDeSegredo.Visibility = Visibility.Visible;
+            _avisoSegredoVisivel = true;
+            AtualizarFlutuantes();
             return;
         }
         _segredoAvisado = null;
-        AvisoDeSegredo.Visibility = Visibility.Collapsed;
+        _avisoSegredoVisivel = false;
+        AtualizarFlutuantes();
         texto = trocado;
 
         Campo.Clear();

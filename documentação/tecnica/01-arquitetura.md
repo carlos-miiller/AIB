@@ -40,7 +40,8 @@ O AIB não usa container de injeção de dependência. Todos os serviços de vid
 | Objeto | Papel |
 |---|---|
 | `ChatConfirmationPrompt` | O portão humano. Até a janela de chat se conectar (e depois que ela morrer), recusa tudo. |
-| `ToolRegistry(confirmationPrompt, settingsService)` | Registro das ferramentas nativas e execução com o portão. |
+| `Notas` | Pasta única de notas em Markdown (`~/.AIB/notas`), criada depois de `ApplyFromSettings` e dividida entre a `NotaTool` (via `ToolRegistry`) e o orbe (`ShadowAssistantWindow.Notas`). Descartada no `Exit` e em `SoltarArquivos`. |
+| `ToolRegistry(confirmationPrompt, settingsService, notas)` | Registro das ferramentas nativas e execução com o portão. |
 | `TokenCounter` | Tokenizador único do processo (criar um é caro). |
 | `RegexToolCallHealer` | Recupera chamadas de ferramenta que modelos pequenos escrevem como texto. |
 | `ChatProviderFactory(httpClient, healer)` | Entrega o provider (Ollama, OpenRouter ou Google) conforme as configurações, com cache por combinação. |
@@ -73,8 +74,9 @@ Outras decisões que moram no `App`:
 | `Services/Ai/` | Os provedores: `IChatProvider`, `ChatProviderFactory`, `OllamaProvider` (+ `OllamaNativeClient`, que fica em `Services/`), `OpenRouterProvider`, `CatalogoDoOpenRouter`, `GoogleProvider`, `ChannelSplitter`, `ChatTemplateSanitizer`, `RegexToolCallHealer`, `StreamChunk`, `ChatRequestOptions`, `RetratoDoEnvio`. |
 | `Services/Memory/` | A memória: `SessionMemory` (arquivos da sessão), `Compactor` (capítulos e atos), `MemoryLayer`, `FactStore`, `ArtifactExtractor`, `Pendencia`, `EstadoDoTrecho`, `RegistroDaCompactacao` e os tipos `Turn`, `TurnRecord`, `Chapter`, `Act`. |
 | `Services/Mail/` | O e-mail: `MailDigestService` (o vigia), `MailKitMailService` (IMAP), `TriadorDeEmail`, `DiarioDeTriagem`, `ArquivoDeConversas`, `ConversasIgnoradas`, `EstadoDasCaixas`, `RegrasDoVigia`, `VigiasDoEmail`, `MailVault`. |
-| `Services/Tools/` | As ferramentas (`ITool`): `ReadFileTool`, `FileTool` (gravar, editar e organizar, com lote; motores `WriteFileTool`, `EditFileTool`, `FsTool`), `GlobTool`, `GrepTool`, `RunCommandTool`, `ExecuteSkillTool`, `ConsultarEmailsTool`, `LerEmailTool`, e auxiliares (`PreVooDeCaminho`, `PathArgumentRepair`, `EscritaNoComando`). |
-| `Views/` | As janelas e controles: `ChatWindow` (+ `ChatWindow.Email.cs`, o modo e-mail), `SidePanelWindow`, `ToolChainView`, `ConfirmCardView`, `ConfirmDialog`, `SettingsWindow`, `FirstRunWindow`, `ShadowAssistantWindow`, `MailListItem`. |
+| `Services/Notas/` | Notas da IA em Markdown: `Notas` (pasta `~/.AIB/notas`, gravação atômica, `Marcar`, `FileSystemWatcher`), `NotaMarkdown` (subconjunto de Markdown, dif de linhas, meta/hora) e `NotaGeometria` (posição inicial, cascata e limite na `WorkArea`). |
+| `Services/Tools/` | As ferramentas (`ITool`): `ReadFileTool`, `FileTool` (gravar, editar e organizar, com lote; motores `WriteFileTool`, `EditFileTool`, `FsTool`), `GlobTool`, `GrepTool`, `RunCommandTool`, `ExecuteSkillTool`, `ConsultarEmailsTool`, `LerEmailTool`, `NotaTool`, e auxiliares (`PreVooDeCaminho`, `PathArgumentRepair`, `EscritaNoComando`). |
+| `Views/` | As janelas e controles: `ChatWindow` (+ `ChatWindow.Email.cs`, o modo e-mail), `SidePanelWindow`, `ToolChainView`, `ConfirmCardView`, `ConfirmDialog`, `SettingsWindow`, `FirstRunWindow`, `ShadowAssistantWindow` (+ `ShadowAssistantWindow.Notas.cs`), `JanelaDaNota`, `MailListItem`. |
 | `Ui/` | Peças de interface sem regra de negócio: conversores, ícones desenhados (`ToolIcons`, `FileTypeIcons`), `MarkdownPipelines`, `ShrinkWrap`, `FlowDocumentMeasure`, `PincelDoTema`. |
 | `Themes/` | `Cores.Escuro.xaml` e `Cores.Claro.xaml` (as cores, um por tema), `Tokens.xaml` (tamanhos, raios, fontes) e `Controls.xaml` (estilos, mescla o `Tokens.xaml`). `Ui/Tema.Carregar` põe as cores e depois os estilos no App, no arranque. |
 | `character/` | Os personagens que acompanham a instalação (`Ayano`, `Ellen`, `Kai`, `Sora`), cada um com `SOUL.MD` e `info.json`. É a cópia de fábrica; a verdade fica em `~/.AIB/character`. Ver [07-configuracoes-e-dados.md](07-configuracoes-e-dados.md). |
