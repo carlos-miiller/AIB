@@ -689,12 +689,16 @@ public partial class App : System.Windows.Application
                 // janela, ficam sem selo.
                 pedido => Dispatcher.InvokeAsync(() => SenhaDoTerminalDialog.PerguntarAsync(pedido,
                     shadow: _conversaDoOrbe?.Ocupada == true && _chatWindow?.Ocupada != true)).Task.Unwrap());
-            // Uma instância de Notas para a ferramenta e o orbe, depois de ApplyFromSettings
-            // para enxergar a pasta de dados configurada.
+            // Uma instância de Notas para a ferramenta, as conversas e o orbe, depois de
+            // ApplyFromSettings para enxergar a pasta de dados configurada.
             _notas = new Notas();
             Exit += (_, _) => _notas?.Dispose();
 
-            _toolRegistry = new ToolRegistry(_confirmationPrompt, _settingsService, _notas);
+            _toolRegistry = new ToolRegistry(_confirmationPrompt, _settingsService, _notas)
+            {
+                // Lido na hora: o orbe nasce depois e é recriado quando a chave é religada.
+                NotaNoTopo = () => _orbe?.NotaNoTopo
+            };
             _tokenCounter = new TokenCounter();
             _healer = new RegexToolCallHealer();
             _providerFactory = new ChatProviderFactory(_httpClient, _healer);
@@ -704,14 +708,14 @@ public partial class App : System.Windows.Application
                 () => _providerFactory.GetProvider(_settingsService.LoadSettings())));
             _agentLoop = new AgentLoop(_toolRegistry, _providerFactory, _settingsService, _tokenCounter);
             _conversation = new ConversationService(_settingsService, _toolRegistry, _agentLoop,
-                                                    _tokenCounter, _providerFactory);
+                                                    _tokenCounter, _providerFactory, notas: _notas);
 
             // A conversa do orbe: separada da janela, uma só para sempre (ConversaDoOrbe). Laço
             // de agente próprio — o rastreador de prefixo dele é por conversa.
             _conversaDoOrbe = new ConversaDoOrbe(
                 new ConversationService(_settingsService, _toolRegistry,
                     new AgentLoop(_toolRegistry, _providerFactory, _settingsService, _tokenCounter),
-                    _tokenCounter, _providerFactory, sessaoFixa: ConversaDoOrbe.Sessao),
+                    _tokenCounter, _providerFactory, sessaoFixa: ConversaDoOrbe.Sessao, notas: _notas),
                 _settingsService);
 
             _chatWindow = new ChatWindow(_conversation, _settingsService);

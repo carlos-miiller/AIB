@@ -187,4 +187,82 @@ public class NotaToolTests : IDisposable
         Ferramentas.Rotulo(Ferramentas.Nota).Should().NotBe(Ferramentas.Nota).And.NotBeEmpty();
         ToolIcons.De(Ferramentas.Nota).Should().BeSameAs(ToolIcons.De(Ferramentas.Documento));
     }
+
+    [Fact]
+    public async Task ReadEEditSemTitulo_UsamNotaDeCima()
+    {
+        // Sem id nem title, read e edit operam na nota da janela de cima no orbe.
+        var n1 = _notas.Gravar("Primeira", "- [ ] Item 1");
+        var n2 = _notas.Gravar("Segunda", "- [ ] Ligar para o fornecedor\n- [x] Enviar relatório");
+        string? topo = n2.Id;
+        var toolComTopo = new NotaTool(_notas, () => topo);
+
+        string lida = await toolComTopo.ExecuteAsync(Args(new { action = "read" }));
+        lida.Should().Contain("# Segunda").And.Contain("- [ ] Ligar para o fornecedor");
+
+        string editada = await toolComTopo.ExecuteAsync(Args(new
+        {
+            action = "edit",
+            old = "- [ ] Ligar para o fornecedor",
+            @new = "- [x] Ligar para o fornecedor"
+        }));
+        editada.Should().StartWith("Nota editada").And.Contain(n2.Id);
+
+        _notas.Ler(n2.Id)!.Texto.Should().Contain("- [x] Ligar para o fornecedor");
+        _notas.Ler(n1.Id)!.Texto.Should().Be("- [ ] Item 1", "a outra nota não foi tocada");
+    }
+
+    [Fact]
+    public async Task ReadEEditSemTitulo_SemJanelaAberta_RetornamErroPedindoTitulo()
+    {
+        // Sem nenhuma janela de nota visível no orbe, read/edit sem id/title falham com ERRO
+        // instruindo a informar o título.
+        _notas.Gravar("Tarefas de hoje", "- [ ] Item");
+        var toolSemJanela = new NotaTool(_notas, () => null);
+
+        foreach (string chamada in new[]
+        {
+            Args(new { action = "read" }),
+            Args(new { action = "edit", old = "- [ ] Item", @new = "- [x] Item" })
+        })
+        {
+            string? validacao = toolSemJanela.Validar(chamada);
+            validacao.Should().NotBeNull();
+            validacao.Should().StartWith("ERRO").And.Contain("title");
+            ArtifactExtractor.Falhou(validacao).Should().BeTrue();
+
+            string exec = await toolSemJanela.ExecuteAsync(chamada);
+            exec.Should().Be(validacao);
+        }
+    }
+
+    [Fact]
+    public async Task ReadComTituloInexistente_NaoCaiNaNotaDeCima()
+    {
+        // A nota de cima só vale quando id e title são omitidos; pedir um título errado precisa
+        // falhar em vez de ler silenciosamente a nota que estiver aberta na tela.
+        var aberta = _notas.Gravar("Aberta", "conteúdo secreto da aberta");
+        var toolComTopo = new NotaTool(_notas, () => aberta.Id);
+
+        string resp = await toolComTopo.ExecuteAsync(Args(new { action = "read", title = "Nao existe" }));
+        resp.Should().StartWith("ERRO");
+        resp.Should().NotContain("conteúdo secreto da aberta");
+    }
+
+    [Fact]
+    public async Task WriteEDeleteSemTitulo_ContinuamErroMesmoComNotaDeCimaAberta()
+    {
+        // Sobrescrever ou apagar "a de cima" sem dizer o nome é arriscado demais: write e delete
+        // continuam exigindo identificação explícita mesmo quando há janela de nota aberta.
+        var aberta = _notas.Gravar("Importante", "não apagar");
+        var toolComTopo = new NotaTool(_notas, () => aberta.Id);
+
+        string rWrite = await toolComTopo.ExecuteAsync(Args(new { action = "write", text = "sobrescrito" }));
+        rWrite.Should().StartWith("ERRO");
+
+        string rDelete = await toolComTopo.ExecuteAsync(Args(new { action = "delete" }));
+        rDelete.Should().StartWith("ERRO");
+
+        _notas.Ler(aberta.Id)!.Texto.Should().Be("não apagar", "a nota aberta não foi sobrescrita nem apagada");
+    }
 }

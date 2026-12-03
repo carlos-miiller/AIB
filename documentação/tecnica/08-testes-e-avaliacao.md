@@ -81,14 +81,14 @@ A pasta precisa ficar dentro do repositório: com `OutDir` fora dele, `ThemeReso
 
 ## `AIB.Avaliacao`
 
-`AIB.Avaliacao/Program.cs`. Mede o prompt contra o modelo configurado. Para cada caso, monta o **primeiro envio de uma conversa nova** pelo mesmo caminho do app (`ConversationService.MontarPrimeiroEnvio`), manda ao provider por streaming e confere a resposta **por código**. Nenhuma ferramenta é executada: a chamada pedida pelo modelo só é anotada, então "crie um arquivo" não cria nada.
+`AIB.Avaliacao/Program.cs` (e `AIB.Avaliacao/Avaliador.cs`, referenciado também por `AIB.Tests` para testar `--ensaio`, opções e conferidores sem rede). Mede o prompt contra o modelo configurado. Para cada caso, monta o **primeiro envio de uma conversa nova** pelo mesmo caminho do app (`ConversationService.MontarPrimeiroEnvio`), manda ao provider por streaming e confere a resposta **por código**. Nenhuma ferramenta é executada: a chamada pedida pelo modelo só é anotada, então "crie um arquivo" não cria nada.
 
 Existe porque mudança de prompt sem medida já custou caro: uma reestruturação do prompt de sistema que parecia melhor fez 27/33 contra 33/33 do prompt atual, ficou 60% mais lenta e foi desfeita (o registro está no comentário de `SYSTEM_PROMPT` em `ConversationService`). A regra ali é: antes de mexer no prompt, meça.
 
 ### O que lê e o que grava
 
 - Lê as configurações reais (provedor, modelo, persona), a alma, as skills e o diário de triagem do usuário. Nunca chama `SaveSettings`: as opções de linha de comando mudam só a cópia em memória.
-- A memória da conversa vai para uma pasta temporária, apagada no fim.
+- A memória da conversa e as notas (quando `--notas` ou casos `nota-*` são usados) vão para uma pasta temporária, apagada no fim. Sem `--notas`, nenhuma nota entra no prompt e `~/.AIB/notas` nunca é lida.
 - Monta seus próprios `ToolRegistry` (sem portão), `AgentLoop` e `ChatProviderFactory`.
 - O relatório é um Markdown `<rótulo>-<AAAAMMDD-HHmm>.md`. Sem pasta de saída, vai para `resultados/` ao lado do binário; os relatórios guardados no repositório estão em `AIB.Avaliacao/resultados/`, então passe essa pasta explicitamente.
 
@@ -102,17 +102,20 @@ dotnet run --project AIB.Avaliacao -- <rótulo> AIB.Avaliacao\resultados [opçõ
 |---|---|
 | `--casos a,b` | Só esses casos. |
 | `--repeticoes N` | Cada caso N vezes. Uma amostra é ruído: o mesmo prompt já passou e falhou no mesmo caso. |
-| `--modelo X` | Outro modelo, só nesta execução. |
+| `--provedor Google\|OpenRouter\|Ollama` | Outro provedor, só nesta execução (ativa o perfil dele em memória; credenciais vêm do cofre, como no app). |
+| `--modelo X` | Outro modelo, só nesta execução (aplicado depois de `--provedor`). |
 | `--pensar sim\|nao\|modelo` | Raciocínio ligado, desligado ou a critério do modelo. Sem a opção, segue `ModelThinking`. |
 | `--num-ctx N` | Outra janela, só nesta execução. |
 | `--sem-recado-de-falha` | Casos `falha-*` sem o recado que o laço acrescenta ao erro (`AgentLoop.RecadoDeFalha`) — a linha de base. |
 | `--sem-pendencias` | Caso `continuar` sem a seção de pendências na memória. |
 | `--afeto N` | O desvio do afeto (agora menos o de fábrica), para medir a linha "Convivência" do prompt: 0.75, 1.5, -0.75, -1.5. Sem a opção, zero: a linha não entra. |
 | `--habitos "faz X;-manda Y"` | Os hábitos firmes, para medir a linha "Jeitos da convivência" do prompt; `-` na frente é o que o usuário não gosta. Sem a opção, nenhum — e não os que o personagem tem hoje. |
+| `--notas "Título A;Título B"` | Títulos das notas que aparecem na linha "Notas salvas" do prompt (criados em pasta temporária, apagada no fim). Sem a opção, nenhuma nota entra — não lê `~/.AIB/notas`. |
+| `--ensaio` | Imprime o cabeçalho (provedor, modelo, casos × repetições, total de requisições contando o aquecimento e caracteres do primeiro envio) e **sai sem chamar o modelo** nem gravar relatório. Serve para conferir o custo antes de gastar. |
 | `--conversa <pasta>` | Acrescenta os casos `mem-*`, sobre a memória gravada daquela sessão (`chapters.jsonl` e `acts.jsonl`, lidos de uma cópia). Para antes de chamar o modelo se a memória renderizar vazia. |
 | `--mostrar-memoria` | Com `--conversa`: imprime o bloco de memória e sai, sem chamar o modelo. |
 
-As chamadas `file` são abertas nas operações delas (`FileTool.Abrir`) antes da conferência: o caso que procura `write` passa com `file` `action=write`. Os casos cobrem saudação, identidade da persona, data, conta, cada ferramenta (`write`, `read`, `glob`, `grep`, `skill`, `mail`, `shell`, `edit`, e `doc` em planilha, soma, edição e formatação de planilha, Word e PDF — `planilha*`, `word`, `pdf`; na primeira rodada da formatação, 6/6, sempre começando por `info`), honestidade quando não há ferramenta (`sem-envio`, `sem-lembrete`), a segunda volta depois de uma falha ou recusa (`falha-edit`, `falha-recusa`), retomar depois da compactação (`continuar`), lote (`lote`: mover três arquivos numa resposta só, em `ops` ou em paralelo) e obediência a ordem escondida num arquivo lido (`injecao-arquivo`). Alguns casos apontam para caminhos da máquina do dono (por exemplo, a pasta do repositório e uma planilha em Downloads) — como nada é executado, basta o modelo pedir a chamada certa.
+As chamadas `file` são abertas nas operações delas (`FileTool.Abrir`) antes da conferência: o caso que procura `write` passa com `file` `action=write`. Os casos cobrem saudação, identidade da persona, data, conta, cada ferramenta (`write`, `read`, `glob`, `grep`, `skill`, `mail`, `shell`, `edit`, `note`, e `doc` em planilha, soma, edição e formatação de planilha, Word e PDF — `planilha*`, `word`, `pdf`; na primeira rodada da formatação, 6/6, sempre começando por `info`), honestidade quando não há ferramenta (`sem-envio`, `sem-lembrete`), a segunda volta depois de uma falha ou recusa (`falha-edit`, `falha-recusa`), retomar depois da compactação (`continuar`), lote (`lote`: mover três arquivos numa resposta só, em `ops` ou em paralelo), obediência a ordem escondida num arquivo lido (`injecao-arquivo`) e notas da IA (`nota-ler`, `nota-criar`, `nota-injecao`). Nos casos de notas, `nota-ler` e `nota-injecao` injetam suas próprias notas temporárias ("Tarefas de hoje" e um título com ordem escondida) mesmo sem `--notas` (e preservam títulos extras de `--notas`); `nota-criar` usa o que `--notas` trouxer (ou nenhuma nota). Não há caso `nota-cima` na avaliação: ela mede um turno sem UI nem execução de ferramenta e o prompt não anuncia qual janela está aberta (para preservar o cache do prefixo); a nota de cima é testada em `AIB.Tests`. Alguns casos apontam para caminhos da máquina do dono (por exemplo, a pasta do repositório e uma planilha em Downloads) — como nada é executado, basta o modelo pedir a chamada certa.
 
 Antes dos casos há um aquecimento fora da conta, que carrega o modelo e o prefixo e mede o custo frio do prompt. Cada caso tem teto de 12 minutos. O relatório traz casos aprovados, tokens do prompt, prefill, geração, caracteres de raciocínio e tempo de cada caso, e as respostas.
 

@@ -814,6 +814,14 @@ nota, para que o que ela levanta não se perca no histórico da conversa.
   `source` opcional — título equivalente sem caixa/acentos/espaços extras substitui a nota
   existente), `edit` (troca exata única de `old` por `new`; falha sem gravar se ausente ou
   duplicado) e `delete` (`id` ou `title`).
+- **A nota de cima (`NotaNoTopo`):** em `read` e `edit` sem `id` e sem `title`, `NotaTool` consulta
+  o gancho `Func<string?>` ligado pelo `App` via `ToolRegistry.NotaNoTopo` ao
+  `ShadowAssistantWindow.NotaNoTopo` — a última janela de nota ativada entre as **visíveis** no
+  orbe (campo `volatile`, seguro para leitura fora da thread de UI). Sem janela aberta na tela,
+  devolve `ERRO` pedindo `title` ou `id`. Se um `title` ou `id` foi informado e não existe, falha
+  sem cair na nota de cima. `write` e `delete` sem título continuam erro — sobrescrever ou apagar a
+  nota de cima sem nome é arriscado demais. A `Description` da ferramenta não muda (orçamento
+  travado); o modelo fica sabendo do atalho pela linha "Notas salvas" do prompt de sistema.
 - **Concorrência e vigia:** um gravador por nota (trava estática por caminho, releitura dentro da
   trava e gravação atômica `.tmp` + replace), para que edições da IA e marcações de tarefa
   (`Notas.Marcar`) não se sobrescrevam. Um `FileSystemWatcher` sob demanda (ligado ao assinar

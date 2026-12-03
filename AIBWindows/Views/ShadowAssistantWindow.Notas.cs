@@ -40,6 +40,7 @@ public partial class ShadowAssistantWindow
 
     private string? _confirmandoApagar;
     private long _menuFechouNoBotaoEm;
+    private volatile string? _notaNoTopo;
 
     /// <summary>
     /// Serviço único de notas compartilhado com a <c>NotaTool</c>. Sem ele (null), o orbe não
@@ -83,6 +84,12 @@ public partial class ShadowAssistantWindow
 
     /// <summary>Ordem atual de empilhamento das notas abertas (a última é a de cima).</summary>
     public IReadOnlyList<string> NotasAbertas => _ordemAbertas;
+
+    /// <summary>
+    /// Id da janela de nota de cima: a última ativada entre as visíveis no orbe, ou nulo se
+    /// nenhuma estiver na tela. Seguro para leitura fora da thread de UI (usado pela <c>NotaTool</c>).
+    /// </summary>
+    public string? NotaNoTopo => _notaNoTopo;
 
     /// <summary>Janelas de nota vivas, indexadas pelo id.</summary>
     public IReadOnlyDictionary<string, JanelaDaNota> JanelasDeNota => _janelasNotas;
@@ -487,6 +494,7 @@ public partial class ShadowAssistantWindow
 
         janela.Deactivated += (_, _) => ConferirFoco();
         janela.Activated += (_, _) => PromoverNota(nota.Id);
+        janela.IsVisibleChanged += (_, _) => AtualizarNotaNoTopo();
         janela.EscapePedida += TratarEscape;
         janela.LocationChanged += (_, _) => GuardarGeometria(janela);
         janela.SizeChanged += (_, _) => GuardarGeometria(janela);
@@ -496,6 +504,7 @@ public partial class ShadowAssistantWindow
         PromoverNota(nota.Id);
 
         janela.Show();
+        AtualizarNotaNoTopo();
         if (ativar) janela.Activate();
         return janela;
     }
@@ -540,16 +549,33 @@ public partial class ShadowAssistantWindow
     {
         _ordemAbertas.RemoveAll(x => string.Equals(x, id, StringComparison.OrdinalIgnoreCase));
         _ordemAbertas.Add(id);
+        AtualizarNotaNoTopo();
     }
 
     private bool TemJanelaVisivel(string id) =>
         _janelasNotas.TryGetValue(id, out var j) && j.IsVisible;
+
+    private void AtualizarNotaNoTopo()
+    {
+        string? topo = null;
+        for (int i = _ordemAbertas.Count - 1; i >= 0; i--)
+        {
+            string id = _ordemAbertas[i];
+            if (TemJanelaVisivel(id))
+            {
+                topo = id;
+                break;
+            }
+        }
+        _notaNoTopo = topo;
+    }
 
     private void AoFecharJanelaNota(JanelaDaNota janela)
     {
         string id = janela.NotaId;
         _janelasNotas.Remove(id);
         _ordemAbertas.RemoveAll(x => string.Equals(x, id, StringComparison.OrdinalIgnoreCase));
+        AtualizarNotaNoTopo();
 
         // Fechada pelo X (ou Alt+F4): não volta quando a barra reabrir.
         if (janela.FechadaPeloUsuario)
@@ -579,6 +605,7 @@ public partial class ShadowAssistantWindow
                 }
             }
             _ordemAbertas.Clear();
+            AtualizarNotaNoTopo();
         }
     }
 
@@ -610,6 +637,7 @@ public partial class ShadowAssistantWindow
                     _escondidasComOrbe.Add(id);
                 }
             }
+            AtualizarNotaNoTopo();
             return;
         }
 
@@ -693,6 +721,7 @@ public partial class ShadowAssistantWindow
             j.Close();
         _janelasNotas.Clear();
         _ordemAbertas.Clear();
+        _notaNoTopo = null;
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -775,5 +804,7 @@ public partial class ShadowAssistantWindow
 
         if (_janelasNotas.Remove(id, out var janela))
             janela.Close();
+
+        AtualizarNotaNoTopo();
     }
 }
