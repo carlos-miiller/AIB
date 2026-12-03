@@ -274,6 +274,11 @@ public partial class ShadowAssistantWindow : Window
     {
         if (_fechando) return;
 
+        // A pilha só sobe até onde a tela deixa (ver TetoDaPilhaNaTela).
+        double linha = Math.Ceiling(Campo.FontFamily.LineSpacing * Campo.FontSize);
+        double teto = TetoDaPilhaNaTela(SystemParameters.WorkArea.Height, AlturaDaBarra(LinhasDaBarra, linha));
+        if (Math.Abs(RoloDasFalas.MaxHeight - teto) > 0.5) RoloDasFalas.MaxHeight = teto;
+
         var canto = ScreenAnchorService.Calcular(
             SystemParameters.WorkArea,
             largura: ActualWidth > 0 ? ActualWidth : Width,
@@ -508,8 +513,34 @@ public partial class ShadowAssistantWindow : Window
     /// <summary>A altura da barra de uma linha — §2.</summary>
     public const double AlturaDaBarraDeUmaLinha = 52;
 
-    /// <summary>Até quantas linhas a barra cresce; passando disso o campo rola.</summary>
-    public const int LinhasDaBarra = 5;
+    /// <summary>
+    /// Até quantas linhas a barra cresce; passando disso o campo rola. Eram 5; subiu para 7 em
+    /// 03/12/2026, junto com a largura e a pilha ("aumentar também a altura máxima").
+    /// </summary>
+    public const int LinhasDaBarra = 7;
+
+    /// <summary>
+    /// Até onde a pilha de falas sobe antes de rolar (o MaxHeight do RoloDasFalas no XAML).
+    /// 450 -> 608 -> 700 (03/12/2026, +15%, como a largura).
+    /// </summary>
+    public const double TetoDaPilha = 700;
+
+    /// <summary>Abaixo disto a pilha não encolhe, nem em tela muito baixa: ainda é a conversa.</summary>
+    private const double PisoDaPilha = 200;
+
+    /// <summary>Entre a pilha e a barra (2) e entre o topo da pilha e o topo da tela (16).</summary>
+    private const double FolgaDaPilha = 2 + 16;
+
+    /// <summary>
+    /// O teto da pilha numa área de trabalho de <paramref name="alturaUtil"/>: o
+    /// <see cref="TetoDaPilha"/>, ou menos quando a pilha cheia mais a barra no maior tamanho
+    /// passariam do topo da tela. Com a pilha em 700 e a barra em 7 linhas, o desenho chega a
+    /// ~900 de altura: cabe num 1080p a 100%, mas não a 125% (~826 úteis), e a janela nasceria
+    /// com o topo das falas fora da tela, sem ter como rolar até ele.
+    /// </summary>
+    public static double TetoDaPilhaNaTela(double alturaUtil, double alturaMaximaDaBarra) =>
+        Math.Max(PisoDaPilha, Math.Min(TetoDaPilha,
+            alturaUtil - ScreenAnchorService.FolgaAcimaDaBarra - alturaMaximaDaBarra - FolgaDaPilha));
 
     /// <summary>
     /// A altura da barra para um texto de <paramref name="linhas"/> linhas: a de uma linha mais

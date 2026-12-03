@@ -409,8 +409,17 @@ fica no monitor primário, centralizado, 45 px acima da barra de tarefas
   opacidade no tempo da barra (`MostrarPilha`). Com `SizeToContent`, cada mudança de altura era
   um redimensionar e reposicionar da janela, visível como salto. Ao fechar, o que estava digitado e não foi enviado fica no campo para a próxima
   abertura (só enviar o esvazia).
+- **Medidas:** barra de 720 (`ShadowWidth`; a janela tem 840 para caber a sombra e a onda do
+  pulso), fala da IA até 608, fala do usuário até 528. As fontes são maiores que as da janela de
+  chat: campo e fala da IA em 15,5, fala do usuário em 15, código em 14. A fala da IA lê
+  `FontSizeBubble` e `FontSizeCode` pela árvore, e a janela do orbe sobrescreve os dois nos
+  próprios recursos; a janela de chat continua com 14 e 12,5. Escolhidas no mock
+  (`refactor-interface/shadow-assistant.html`) em 03/12/2026; eram 624, 528, 456 e 14.
+  A pilha de falas sobe até 700 (`TetoDaPilha`; era 608) e depois rola, mas nunca passa do topo
+  da tela: `TetoDaPilhaNaTela` desconta da área de trabalho a folga de 45, a barra no maior
+  tamanho e 18 de respiro (num 1080p a 125% fica em ~585; piso de 200).
 - **Campo de várias linhas:** o texto quebra na largura do campo e Shift+Enter quebra a linha
-  (Enter envia). A barra cresce para cima, uma altura de linha por linha, até `LinhasDaBarra` = 5;
+  (Enter envia). A barra cresce para cima, uma altura de linha por linha, até `LinhasDaBarra` = 7 (eram 5);
   depois o campo rola (`AjustarAltura`, `AlturaDaBarra`). O raio dos cantos é metade da altura
   até o do orbe (`AlturaParaRaioConverter.RaioMaximo` = 28).
 - **Contador de tokens** (`MostrarTokens`), só com a conversa própria do orbe e com a barra
@@ -729,7 +738,7 @@ mudança) e "Salvar". Depois de salvar, a janela chama `ChatWindow.ApplyCharacte
 Tudo o que aparece fora da janela principal usa a mesma casca (moldura `NeonBrush`, vidro
 `GlassBrush`, pill do tipo, título, caixa de conteúdo, rodapé com botões) — mockup "Janelas
 flutuantes do AIB", 16/10/2026 — e entra pela **fila** (`Flutuantes.Mostrar` →
-`FilaDeJanelas<Window>`), com a **largura da barra do Shadow** (token `ShadowWidth`, 624, o mesmo
+`FilaDeJanelas<Window>`), com a **largura da barra do Shadow** (token `ShadowWidth`, 720, o mesmo
 do `Palco` do orbe; eram 460, 520 e 440, e nenhuma alinhava com a barra; o card da confirmação estica até ela em `ParaFlutuante`, sem
 isso ficava do tamanho do texto e a metade direita, vazia): uma janela por vez; a pergunta (confirmação, senha) tira um aviso da tela e
 ele volta depois; entre avisos, a ordem é rajada, resposta sua, lembrete, resposta pronta, triagem.

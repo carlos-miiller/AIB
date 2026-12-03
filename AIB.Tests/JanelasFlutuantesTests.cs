@@ -324,8 +324,9 @@ namespace AIB.Tests
                 {
                     var casca = (Border)janela.Content;
                     casca.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-                    casca.DesiredSize.Width.Should().Be(624 + casca.Margin.Left + casca.Margin.Right,
-                        $"{janela.GetType().Name} tem a largura da barra (624)");
+                    // 624 até 03/12/2026, quando a barra subiu para 720; elas acompanham o token.
+                    casca.DesiredSize.Width.Should().Be(720 + casca.Margin.Left + casca.Margin.Right,
+                        $"{janela.GetType().Name} tem a largura da barra (720)");
                     janela.Close();
                 }
 
@@ -335,7 +336,7 @@ namespace AIB.Tests
                 var moldura = (Border)confirmacao.Content;
                 moldura.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
                 moldura.Arrange(new Rect(moldura.DesiredSize));
-                card.ActualWidth.Should().BeApproximately(624 - 3 - 32, 0.5, "a casca menos a moldura e o respiro");
+                card.ActualWidth.Should().BeApproximately(720 - 3 - 32, 0.5, "a casca menos a moldura e o respiro");
                 confirmacao.Close();
             });
         }

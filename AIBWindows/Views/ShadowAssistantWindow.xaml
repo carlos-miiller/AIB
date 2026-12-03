@@ -3,8 +3,9 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:ui="clr-namespace:AIB.Ui"
         xmlns:v="clr-namespace:AIB.Views"
+        xmlns:sys="clr-namespace:System;assembly=mscorlib"
         Title="AIB"
-        Width="744"
+        Width="840"
         SizeToContent="Height"
         WindowStyle="None"
         AllowsTransparency="True"
@@ -34,9 +35,11 @@
           orbShadow  28 de blur                       -> ~28 em volta do orbe
           onda do pulso  64/2 x 2,34                  -> ~75 do centro do orbe
 
-        Daí MargemDaSombra = 56 e Width = 744: 624 + 56 + 56 = 736, com folga.
+        Daí MargemDaSombra = 56 e Width = 840: 720 + 56 + 56 = 832, com folga.
         (A barra era de 520, a da spec; o usuário pediu 20% a mais de largura, na
-        barra e nas bolhas: 624, 456 e 528.)
+        barra e nas bolhas: 624, 456 e 528. Depois mais 15%, com a fonte subindo
+        junto, escolhido no mock em monitor (03/12/2026): 720, 528 e 608; campo e
+        fala da IA em 15,5, fala do usuário em 15, código em 14.)
         A LARGURA DA JANELA PRECISA ACOMPANHAR A MARGEM. Mexer numa e esquecer a
         outra corta a sombra e a onda em linha reta nas laterais — foi exatamente o
         que aconteceu quando a margem subiu para 48 e a largura ficou em 600.
@@ -51,6 +54,12 @@
 
     <Window.Resources>
         <ui:AlturaParaRaioConverter x:Key="AlturaParaRaio"/>
+
+        <!-- O Markdown da fala (TextoDaIA) busca estes dois pela árvore: aqui eles valem só
+             para o orbe. A janela de chat continua com os 14 e 12,5 do Tokens.xaml. O orbe
+             lê de mais longe, sobre o desktop, e a barra ficou mais larga (720). -->
+        <sys:Double x:Key="FontSizeBubble">15.5</sys:Double>
+        <sys:Double x:Key="FontSizeCode">14</sys:Double>
 
         <!-- O topo da pilha ROLADA termina em desvanecimento, e não em corte reto.
              MappingMode absoluto porque os 32px têm de ser 32px sempre: com
@@ -69,8 +78,8 @@
 
     <Grid x:Name="Raiz" Background="{x:Null}">
 
-        <!-- LARGURA FIXA de 624 (a da barra, a maior das duas formas). Sem isto o
-             balão de fala, que pode ter 528, mudaria a largura do palco e deslocaria
+        <!-- LARGURA FIXA de 720 (a da barra, a maior das duas formas). Sem isto o
+             balão de fala, que pode ter 608, mudaria a largura do palco e deslocaria
              o orbe do centro toda vez que aparecesse — a armadilha A8, agora pelo
              eixo do conteúdo em vez do da janela. -->
         <Grid x:Name="Palco"
@@ -138,12 +147,12 @@
                         </Storyboard>
                     </VisualState>
 
-                    <!-- §5.3 COMPOSING — a mesma casca, agora pílula de 624x52. -->
+                    <!-- §5.3 COMPOSING — a mesma casca, agora pílula de 720x52. -->
                     <VisualState x:Name="Barra">
                         <Storyboard>
                             <DoubleAnimation Storyboard.TargetName="Casca"
                                              Storyboard.TargetProperty="Width"
-                                             To="624" Duration="0:0:0.28">
+                                             To="{StaticResource ShadowWidth}" Duration="0:0:0.28">
                                 <DoubleAnimation.EasingFunction>
                                     <CubicEase EasingMode="EaseOut"/>
                                 </DoubleAnimation.EasingFunction>
@@ -223,7 +232,7 @@
                  só o resto para fechar a conta com a barra. -->
             <ScrollViewer x:Name="RoloDasFalas"
                           Grid.Row="0"
-                          MaxHeight="608"
+                          MaxHeight="700"
                           Margin="0,0,0,2"
                           VerticalScrollBarVisibility="Hidden"
                           HorizontalScrollBarVisibility="Disabled"
@@ -237,7 +246,7 @@
                          se sustenta sobre o desktop sem ajuste. -->
                     <DataTemplate DataType="{x:Type ui:FalaDoUsuario}">
                         <Border Style="{StaticResource UserBubble}"
-                                MaxWidth="456"
+                                MaxWidth="528"
                                 Margin="0,0,0,8">
                             <Border.RenderTransform>
                                 <TranslateTransform x:Name="EntradaDoUsuario" Y="8"/>
@@ -260,8 +269,9 @@
                                 </EventTrigger>
                             </Border.Triggers>
 
-                            <TextBlock Text="{Binding Texto}"
-                                       FontSize="13.5" LineHeight="20.25"
+                            <TextBlock x:Name="TextoDoUsuario"
+                                       Text="{Binding Texto}"
+                                       FontSize="15" LineHeight="22.5"
                                        TextWrapping="Wrap"
                                        Foreground="White"/>
                         </Border>
@@ -278,7 +288,7 @@
                          balão flutua sozinho e precisa ser o próprio vidro (§0 O6). -->
                     <DataTemplate DataType="{x:Type ui:FalaDaIA}">
                         <Border x:Name="Balao"
-                                MaxWidth="528"
+                                MaxWidth="608"
                                 HorizontalAlignment="Left"
                                 Margin="0,0,0,8"
                                 Padding="14,14,16,14"
@@ -516,7 +526,7 @@
                                      Foreground="{StaticResource TextNormalBrush}"
                                      CaretBrush="{StaticResource AccentLilacBrush}"
                                      SelectionBrush="{StaticResource AccentLilacBrush}"
-                                     FontSize="14"
+                                     FontSize="15.5"
                                      VerticalContentAlignment="Center"
                                      AcceptsReturn="True"
                                      TextWrapping="Wrap"
@@ -542,7 +552,7 @@
                                  então é um TextBlock por baixo que some quando há texto. -->
                             <TextBlock x:Name="Dica" Grid.Column="0"
                                        Text="Fale com o AIB..."
-                                       FontSize="14"
+                                       FontSize="15.5"
                                        Foreground="{StaticResource TextMutedBrush}"
                                        VerticalAlignment="Center"
                                        IsHitTestVisible="False"/>
