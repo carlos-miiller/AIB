@@ -406,11 +406,26 @@ namespace AIB.Tests
         [InlineData(1, 52)]
         [InlineData(2, 71)]
         [InlineData(5, 128)]
-        [InlineData(9, 128)]   // passando de cinco linhas o campo rola, a barra não cresce mais
+        [InlineData(7, 166)]   // eram 5 linhas; 7 desde 03/12/2026
+        [InlineData(9, 166)]   // passando de sete linhas o campo rola, a barra não cresce mais
         [InlineData(0, 52)]
         public void ABarraCresceUmaLinhaPorLinha_AteOTeto(int linhas, double esperada)
         {
             ShadowAssistantWindow.AlturaDaBarra(linhas, 19).Should().Be(esperada);
+        }
+
+        [Theory]
+        [InlineData(1032, 700)]   // 1080p a 100%: sobra, vale o teto
+        [InlineData(826, 585)]    // 1080p a 125%: 826 - 45 - 178 - 18
+        [InlineData(400, 200)]    // tela absurda: o piso
+        public void APilhaMaisAlta_NaoPassaDoTopoDaTela(double alturaUtil, double esperada)
+        {
+            // Pedido (03/12/2026): "aumentar também a altura máxima da interface (com a altura
+            // máxima da conversa também)". Pilha 608 -> 700 e barra 5 -> 7 linhas somam ~900 de
+            // desenho, mais que os ~826 úteis de um 1080p a 125%: o topo das falas nasceria
+            // fora da tela. A barra no maior tamanho com a linha de 21 (15,5 em Segoe UI) é 178.
+            ShadowAssistantWindow.TetoDaPilhaNaTela(alturaUtil, ShadowAssistantWindow.AlturaDaBarra(7, 21))
+                .Should().Be(esperada);
         }
 
         [Fact]

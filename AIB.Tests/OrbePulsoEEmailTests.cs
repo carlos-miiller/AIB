@@ -365,8 +365,10 @@ namespace AIB.Tests
                 janela.Falas.Should().HaveCount(12, "nada e descartado");
                 janela.Falas[0].Texto.Should().Be("pergunta 1", "a mais antiga continua la");
 
-                // Era 450; o usuário pediu uns 35% a mais: "está muito pequeno".
-                rolo.MaxHeight.Should().Be(608, "o limite e de altura, nao de contagem");
+                // Era 450; o usuário pediu uns 35% a mais: "está muito pequeno". Depois 608 -> 700
+                // (03/12/2026), com a barra mais larga.
+                rolo.MaxHeight.Should().Be(ShadowAssistantWindow.TetoDaPilha, "o limite e de altura, nao de contagem");
+                ShadowAssistantWindow.TetoDaPilha.Should().Be(700);
                 rolo.VerticalScrollBarVisibility.Should().Be(ScrollBarVisibility.Hidden,
                     "a rolagem e invisivel: a roda do mouse basta");
 
@@ -487,13 +489,49 @@ namespace AIB.Tests
                 WpfHost.GarantirRecursos();
                 var janela = Nova();
 
-                ((Grid)janela.FindName("Palco")).Width.Should().Be(624);
+                // Depois mais 15% (03/12/2026, ver o ensaio seguinte): 624 -> 720, 528 -> 608.
+                ((Grid)janela.FindName("Palco")).Width.Should().Be(720);
 
                 janela.AbrirBarra();
                 janela.RestaurarFalas(new[] { (true, "pergunta"), (false, "resposta") });
                 janela.MostrarFala("outra");
                 janela.UpdateLayout();
-                janela.ElementoDaFala(1, "Balao")!.MaxWidth.Should().Be(528, "a bolha dela");
+                janela.ElementoDaFala(1, "Balao")!.MaxWidth.Should().Be(608, "a bolha dela");
+
+                janela.Close();
+            });
+        }
+
+        [Fact]
+        public void OOrbeMaisLargo_SobeAFonte_SemMexerNaJanelaDeChat()
+        {
+            // Pedido (03/12/2026): "aumentar o tamanho horizontal levemente, tanto da barra de
+            // escrita quanto dos balões, e com isso subir o tamanho da fonte levemente também".
+            // Comparado no mock em monitor, ficou o "Mais": barra 720, campo e fala da IA em
+            // 15,5, fala do usuário em 15. A fonte da IA é o FontSizeBubble, o mesmo da janela
+            // de chat: sobrescrito só nos recursos do orbe, a janela tem de seguir em 14.
+            WpfHost.EmSta(() =>
+            {
+                WpfHost.GarantirRecursos();
+                var janela = Nova();
+
+                ((TextBox)janela.FindName("Campo")).FontSize.Should().Be(15.5);
+                ((TextBlock)janela.FindName("Dica")).FontSize.Should().Be(15.5, "a dica fica onde o texto vai entrar");
+
+                janela.AbrirBarra();
+                janela.RestaurarFalas(new[] { (true, "pergunta"), (false, "**resposta**") });
+                janela.UpdateLayout();
+
+                var usuario = (TextBlock)janela.ElementoDaFala(0, "TextoDoUsuario")!;
+                usuario.FontSize.Should().Be(15);
+                ((Border)usuario.Parent).MaxWidth.Should().Be(528, "a bolha do usuário");
+
+                var texto = (TextoDaIA)janela.ElementoDaFala(1, "TextoDoBalao")!;
+                texto.Visor.Should().NotBeNull("o Markdown monta quando entra na árvore");
+                texto.Visor!.FontSize.Should().Be(15.5);
+
+                System.Windows.Application.Current.FindResource("FontSizeBubble").Should().Be(14.0,
+                    "a janela de chat não muda");
 
                 janela.Close();
             });
