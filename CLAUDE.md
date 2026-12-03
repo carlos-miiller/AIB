@@ -108,5 +108,5 @@ commit**. `Regras de Identidade/` (SEGURANCA, CODIGO_LIMPO, VISUAL) são regras,
   cara de segredo antes de o texto ir ao modelo (e ao `raw.jsonl`). Ler dentro de `~/.AIB` passa por
   `DadosProtegidos` (cofre negado, memória e logs com cartão); ferramenta nova que lê arquivo usa-o.
 - Chaves e senhas só nos cofres DPAPI (`CredentialService`, `MailVault`). E-mail é só leitura e o
-  corpo nunca vai para disco. `raw.jsonl` nunca é apagado; a única exceção é
+  corpo nunca vai para disco, exceto nas notas da IA. `raw.jsonl` nunca é apagado; a única exceção é
   o reset de fábrica, que é total: esvazia `~/.AIB` inteira, sem `.bak` (`ResetDeFabrica`).

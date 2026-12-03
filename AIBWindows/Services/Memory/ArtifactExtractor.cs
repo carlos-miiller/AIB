@@ -170,6 +170,11 @@ public static class ArtifactExtractor
             Ferramentas.Pesquisar => Tools.PesquisaWebTool.ConsultaDe(argumentosJson),
             Ferramentas.Documento => (StringDe(argumentosJson, "action") + " " + CaminhoDe(argumentosJson)).Trim(),
             Ferramentas.Lembrete => (StringDe(argumentosJson, "action") + " " + StringDe(argumentosJson, "subject")).Trim(),
+            Ferramentas.Nota => string.Join(" ", new[]
+            {
+                StringDe(argumentosJson, "action"),
+                StringDe(argumentosJson, "title") is { Length: > 0 } t ? t : StringDe(argumentosJson, "id")
+            }.Where(s => s.Length > 0)),
             Ferramentas.Navegador => string.Join(" ", new[]
             {
                 StringDe(argumentosJson, "action"), StringDe(argumentosJson, "url"),

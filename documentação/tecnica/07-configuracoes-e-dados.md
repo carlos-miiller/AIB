@@ -25,6 +25,8 @@ O histórico de conversas foi o último arquivo a sair de `%APPDATA%\AIB` para `
 | `MemoryDir` | `~/.AIB/memory` |
 | `LogsDir` | `~/.AIB/logs` |
 | `CharactersDir` | `~/.AIB/character` |
+| `ModelosDir` | `~/.AIB/modelos` |
+| `NotasDir` | `~/.AIB/notas` |
 | `SettingsPath` | `~/.AIB/profile.dat` |
 
 O AIB não usa pasta temporária.
@@ -50,6 +52,7 @@ O AIB não usa pasta temporária.
 ├── skills/<skill>/SKILL.md          skills do usuário
 ├── skills/default/<skill>/          skills do AIB, espelhadas de skills/ ao lado do exe a cada arranque (SkillsPadrao): mudança feita aqui some
 ├── modelos/                         modelos de documento do usuário (.xlsx, .xlsm, .docx; um .txt de mesmo nome descreve) — a doc os lista (action='models'); leitura livre
+├── notas/                           notas em Markdown mantidas pela IA (ferramenta note; um .md por nota, leitura livre; o reset de fábrica leva junto)
 ├── memory/
 │   ├── facts.md                     fatos duráveis (do usuário; cifrado por linha, editado na aba Memória)
 │   ├── facts.index.jsonl            registro do que já foi promovido (da máquina; cifrado por linha)
@@ -90,6 +93,7 @@ Detalhes que importam:
 - **`chat_history.json`** (`ChatHistoryService`) é regravado a cada turno, com a conversa viva por cima da própria entrada. Guarda até 50 conversas do usuário e, num teto à parte, até 50 conversas nascidas de e-mail — com um teto só, uma caixa movimentada expulsava as conversas que o usuário começou. Cada `ChatSession` guarda `MemorySessionId`, que liga a entrada à pasta da sessão, e `MailThreadKey` quando nasceu de um e-mail.
 - **`email/`**: o corpo de uma mensagem **nunca** é gravado. O diário guarda remetente, assunto e o resumo de uma frase; `MailJournalDays` controla a retenção e em zero desliga o diário. A pasta de cada conversa de e-mail tem nome de hash, para o assunto não vazar em listagens. Ver [05-email.md](05-email.md).
 - **`navegador/`** (`NavegadorService`, `SitesLiberados`): o perfil é do Edge, e guarda o que um navegador guarda — cookies e sessão dos sites em que o usuário logou pela janela. **Nada das páginas** é gravado pelo AIB: a leitura fica na RAM e sai para o modelo embrulhada por `ConteudoDeTerceiros` (ver [03](03-ferramentas-e-portao.md)). Apagar `sites-liberados.txt` faz o primeiro acesso a cada site voltar a perguntar; apagar `perfil/` desloga de tudo. O driver do Playwright vive em `.playwright/`, **ao lado do `AIB.exe`** (a publicação em arquivo único não o embute): mover o exe sem essa pasta desliga o navegador.
+- **`notas/`** (`Notas`, ferramenta `note`): um arquivo `.md` por nota (UTF-8 sem BOM, cabeçalho curto com título e fonte opcional + corpo Markdown). Texto claro e leitura livre em `DadosProtegidos` (gravar via `write`/`edit`/`fs` continua bloqueado por `PastasDoAib`). Título, fonte e corpo passam por `Segredos.Redigir` ao gravar; conteúdo vindo de e-mail pode ir para as notas por exceção declarada (03/12/2026). Sem expiração automática; o reset de fábrica apaga a pasta junto com o resto de `~/.AIB`.
 - **`logs/audit-*.jsonl`** (`AuditLogService`): append-only, um arquivo por dia (data UTC), sem BOM, gravado **antes** da execução da ação auditada. Falha ao auditar vai para o console e não derruba a conversa. Nos testes, `AuditLogService.LogDirectoryOverride` desvia tudo para uma pasta temporária.
 - **`logs/execucao-*.log`** (`RegistroDeExecucao`): só com `ExecutionLogging` ligado. Espelha o console, que inclui os prompts inteiros — e o da triagem leva assunto e remetente dos e-mails. O **corpo, não**: ele desce para o prompt embrulhado por `ConteudoDeTerceiros` e `RegistroDeExecucao.Redigir` o troca pelo aviso de omissão antes de a linha chegar ao arquivo (era a última exceção documentada à regra 3, e deixou de ser). Ainda assim nasce desligado, e o cabeçalho do arquivo diz o que ele contém. Guarda os 20 mais recentes e só apaga arquivos com o próprio prefixo, porque a pasta também guarda a auditoria.
 - **`logs/prompt-*.txt`** (`RetratoDoEnvio.Gravar`): prefixo diferente de propósito, para a poda do registro de execução não apagá-lo.
@@ -124,8 +128,8 @@ exportação copia tudo em texto claro, com a mesma árvore, para a pasta escolh
 de `DadosProtegidos`). O `facts.md` deixou de ser editável no bloco de notas: a edição é o campo
 "Fatos guardados" da aba Memória (`FactStore.Texto`/`Regravar`).
 
-Continuam em texto claro: os logs e a auditoria, as anotações de site do navegador, os arquivos
-de e-mail e o `compactacao.log`.
+Continuam em texto claro: os logs e a auditoria, as anotações de site do navegador, as notas da IA
+(`notas/`), os arquivos de e-mail e o `compactacao.log`.
 
 ### Reset de fábrica
 

@@ -70,6 +70,9 @@ são invioláveis; o mecanismo está em `documentação/tecnica/03-ferramentas-e
   da triagem: por isso o registro de execução opt-in grava assunto e remetente, e o corpo omitido.
 - Exceção documentada, mantida até decisão do usuário: o enquadramento do e-mail aberto no chat
   (veredito, nunca corpo) é gravado mesmo com `MailJournalDays = 0`.
+- Exceção declarada (03/12/2026): conteúdo vindo de e-mail pode ir para as notas da IA em
+  `~/.AIB/notas` (ferramenta `note`), que são voláteis, passam por `Segredos.Redigir` ao gravar e
+  voltam ao modelo marcadas como conteúdo de terceiros (`AgentLoop.MarcaDeConteudo`).
 
 ## 4. Segredos
 
@@ -95,7 +98,7 @@ são invioláveis; o mecanismo está em `documentação/tecnica/03-ferramentas-e
   Windows: o backup é a exportação em texto claro da aba Memória (`CifraDaMemoria.Exportar`).
 - **Ler dentro de `~/.AIB` não é livre** (`DadosProtegidos`, valendo para `read`, `grep` e `glob`):
   `credentials/`, `profile.dat` e `navegador/perfil/` são **negados**, sem cartão; `skills/`,
-  `character/` e `navegador/notas/` são livres; todo o resto (memória, logs, e-mail) **pede
+  `character/`, `navegador/notas/`, `modelos/` e `notas/` são livres; todo o resto (memória, logs, e-mail) **pede
   cartão**, sem "sempre permitir". Uma busca que parte de cima (a pasta do usuário) pula esses
   arquivos. Pasta nova em `~/.AIB` nasce pedindo cartão; para ser livre, entra na lista. O `shell`
   alcança tudo isso, e por isso passa sempre pelo cartão.

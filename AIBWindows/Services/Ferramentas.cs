@@ -36,6 +36,7 @@ public static class Ferramentas
     public const string Navegador = "browser";
     public const string Lembrar = "remember";
     public const string Lembrete = "remind";
+    public const string Nota = "note";
     public const string Documento = "doc";
     public const string Pesquisar = "web_search";
 
@@ -66,6 +67,7 @@ public static class Ferramentas
         Navegador => "Navegando",
         Lembrar => "Guardando na memória",
         Lembrete => "Agendando lembrete",
+        Nota => "Trabalhando nas notas",
         Documento => "Trabalhando no documento",
         Pesquisar => "Pesquisando na internet",
         _ => nome ?? ""
