@@ -61,6 +61,12 @@ public class ToolRegistry
     public Func<bool>? EmailNoContexto { get; set; }
 
     /// <summary>
+    /// Id da janela de nota de cima no orbe (a última ativada entre as visíveis), para
+    /// <c>note</c> (<c>read</c>/<c>edit</c>) sem <c>id</c> nem <c>title</c>. Quem liga é o App.
+    /// </summary>
+    public Func<string?>? NotaNoTopo { get; set; }
+
+    /// <summary>
     /// O cofre de aliases: o shell tira dele os valores, e toda saída de ferramenta passa por
     /// <see cref="Services.Cofre.Redigir(string?, out int)"/>. Os ensaios trocam por um temporário.
     /// </summary>
@@ -554,7 +560,7 @@ public class ToolRegistry
             new FileTool(),
             new LembrarTool(),
             new LembreteTool(),
-            new NotaTool(_notas),
+            new NotaTool(_notas, () => NotaNoTopo?.Invoke()),
             new DocTool(autor: () => _settingsService?.LoadSettings().ActiveCharacter ?? "AIB"),
 
             // O Edge só abre na primeira chamada: construir aqui não toca disco nem processo.

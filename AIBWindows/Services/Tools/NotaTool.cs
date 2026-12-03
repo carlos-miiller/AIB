@@ -19,9 +19,18 @@ namespace AIB.Services.Tools;
 public sealed class NotaTool : ITool
 {
     private readonly Notas _notas;
+    private readonly Func<string?>? _notaNoTopo;
 
     /// <param name="notas">Pasta de notas. Os ensaios passam uma com raiz temporária.</param>
-    public NotaTool(Notas? notas = null) => _notas = notas ?? new Notas();
+    /// <param name="notaNoTopo">
+    /// Devolve o id da janela de nota de cima (a última ativada entre as visíveis no orbe),
+    /// usada em <c>read</c> e <c>edit</c> quando não chegam <c>id</c> nem <c>title</c>.
+    /// </param>
+    public NotaTool(Notas? notas = null, Func<string?>? notaNoTopo = null)
+    {
+        _notas = notas ?? new Notas();
+        _notaNoTopo = notaNoTopo;
+    }
 
     public string Name => Ferramentas.Nota;
 
@@ -107,16 +116,16 @@ public sealed class NotaTool : ITool
         return a.Acao switch
         {
             "list" => null,
-            "read" => a.Id.Length == 0 && a.Titulo.Length == 0
-                ? "ERRO: read precisa de 'id' ou 'title'."
+            "read" => a.Id.Length == 0 && a.Titulo.Length == 0 && IdDoTopo() == null
+                ? "ERRO: nenhuma nota aberta na tela — informe 'title' ou 'id'."
                 : null,
             "write" => a.Titulo.Length == 0
                 ? "ERRO: write precisa de 'title'."
                 : !a.TemTexto || string.IsNullOrWhiteSpace(a.Texto)
                     ? "ERRO: write precisa de 'text'."
                     : null,
-            "edit" => a.Id.Length == 0 && a.Titulo.Length == 0
-                ? "ERRO: edit precisa de 'id' ou 'title'."
+            "edit" => a.Id.Length == 0 && a.Titulo.Length == 0 && IdDoTopo() == null
+                ? "ERRO: nenhuma nota aberta na tela — informe 'title' ou 'id'."
                 : a.Antigo.Length == 0
                     ? "ERRO: edit precisa de 'old' (trecho exato a substituir)."
                     : !a.TemNovo
@@ -171,7 +180,7 @@ public sealed class NotaTool : ITool
 
     private string Ler(Args a)
     {
-        var nota = ResolverNota(a);
+        var nota = ResolverNota(a, permiteTopo: true);
         if (nota == null)
             return "ERRO: nota não encontrada. Veja as disponíveis com action='list'.";
 
@@ -194,7 +203,7 @@ public sealed class NotaTool : ITool
 
     private string Editar(Args a)
     {
-        string? id = ResolverId(a);
+        string? id = ResolverId(a, permiteTopo: true);
         if (id == null)
             return "ERRO: nota não encontrada. Veja as disponíveis com action='list'.";
 
@@ -204,14 +213,14 @@ public sealed class NotaTool : ITool
 
     private string Apagar(Args a)
     {
-        string? id = ResolverId(a);
+        string? id = ResolverId(a, permiteTopo: false);
         if (id == null || !_notas.Apagar(id))
             return "ERRO: nota não encontrada. Veja as disponíveis com action='list'.";
 
         return $"Nota apagada (id '{id}').";
     }
 
-    private Nota? ResolverNota(Args a)
+    private Nota? ResolverNota(Args a, bool permiteTopo)
     {
         if (a.Id.Length > 0)
         {
@@ -223,8 +232,24 @@ public sealed class NotaTool : ITool
         if (a.Titulo.Length > 0 && _notas.AcharPorTitulo(a.Titulo) is { } porTitulo)
             return _notas.Ler(porTitulo.Id);
 
+        if (permiteTopo && a.Id.Length == 0 && a.Titulo.Length == 0 && IdDoTopo() is { } topo)
+            return _notas.Ler(topo);
+
         return null;
     }
 
-    private string? ResolverId(Args a) => ResolverNota(a)?.Id;
+    private string? ResolverId(Args a, bool permiteTopo) => ResolverNota(a, permiteTopo)?.Id;
+
+    private string? IdDoTopo()
+    {
+        try
+        {
+            string? id = _notaNoTopo?.Invoke();
+            return string.IsNullOrWhiteSpace(id) ? null : id.Trim();
+        }
+        catch
+        {
+            return null;
+        }
+    }
 }

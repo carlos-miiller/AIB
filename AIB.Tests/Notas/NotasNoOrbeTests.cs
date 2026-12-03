@@ -592,4 +592,71 @@ public class NotasNoOrbeTests
             Limpar(raiz, notas);
         }
     }
+
+    [Fact]
+    public async Task NotaNoTopo_AcompanhaUltimaJanelaVisivel_EFuncionaPeloToolRegistry()
+    {
+        // A ferramenta note (read/edit sem título) usa a última janela de nota ativada entre as
+        // visíveis no orbe. Fechar a barra ou esconder o orbe limpa o topo; reabrir traz de volta.
+        var (raiz, notas) = NovaPasta();
+        try
+        {
+            var n1 = notas.Gravar("Nota A", "- [ ] Tarefa A");
+            var n2 = notas.Gravar("Nota B", "- [ ] Tarefa B");
+
+            ShadowAssistantWindow? orbe = null;
+            var registry = new ToolRegistry(notas: notas)
+            {
+                NotaNoTopo = () => orbe?.NotaNoTopo
+            };
+
+            WpfHost.EmSta(() =>
+            {
+                WpfHost.GarantirRecursos();
+                orbe = new ShadowAssistantWindow { Notas = notas };
+                orbe.Show();
+                orbe.AbrirBarra();
+                orbe.NotaNoTopo.Should().BeNull("nenhuma janela aberta ainda");
+
+                orbe.AbrirNota(n1.Id);
+                orbe.NotaNoTopo.Should().Be(n1.Id);
+
+                orbe.AbrirNota(n2.Id);
+                orbe.NotaNoTopo.Should().Be(n2.Id);
+
+                // Reabrir/trazer n1 para a frente promove n1 ao topo.
+                orbe.AbrirNota(n1.Id);
+                orbe.NotaNoTopo.Should().Be(n1.Id);
+            });
+
+            // Chamada da ferramenta vem fora da thread de UI (como no AgentLoop): não pode lançar.
+            string lida = await registry.ExecuteToolAsync(Ferramentas.Nota, """{"action":"read"}""", userLevel: 1);
+            lida.Should().Contain("# Nota A").And.Contain("- [ ] Tarefa A");
+
+            WpfHost.EmSta(() =>
+            {
+                // Esconder o orbe esconde as janelas: deixa de haver janela visível no topo.
+                orbe!.Hide();
+                orbe.NotaNoTopo.Should().BeNull();
+            });
+
+            string erroEscondida = await registry.ExecuteToolAsync(Ferramentas.Nota, """{"action":"read"}""", userLevel: 1);
+            erroEscondida.Should().StartWith("ERRO");
+
+            WpfHost.EmSta(() =>
+            {
+                orbe!.Show();
+                orbe.NotaNoTopo.Should().Be(n1.Id, "voltar o orbe devolve as janelas na mesma ordem");
+
+                orbe.FecharBarra();
+                orbe.NotaNoTopo.Should().BeNull("com a barra fechada nenhuma nota está na tela");
+
+                orbe.Close();
+            });
+        }
+        finally
+        {
+            Limpar(raiz, notas);
+        }
+    }
 }
