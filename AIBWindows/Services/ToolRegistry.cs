@@ -551,6 +551,7 @@ public class ToolRegistry
             new FileTool(),
             new LembrarTool(),
             new LembreteTool(),
+            new NotaTool(),
             new DocTool(autor: () => _settingsService?.LoadSettings().ActiveCharacter ?? "AIB"),
 
             // O Edge só abre na primeira chamada: construir aqui não toca disco nem processo.

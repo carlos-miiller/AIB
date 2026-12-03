@@ -96,6 +96,8 @@ namespace AIB.Tests
         [InlineData("character/Ellen/SOUL.MD", Acesso.Livre)]
         [InlineData("navegador/notas/site.md", Acesso.Livre)]
         [InlineData("modelos/rubrica.xlsx", Acesso.Livre)]
+        [InlineData("notas/tarefas.md", Acesso.Livre)]
+        [InlineData("notas", Acesso.Livre)]
         public void CadaParteDaPastaDeDados_TemOSeuAcesso(string relativo, Acesso esperado)
         {
             DadosProtegidos.Leitura(relativo.Length == 0 ? _dados : Em(relativo), _dados).Should().Be(esperado);

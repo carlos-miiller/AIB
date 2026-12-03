@@ -458,7 +458,7 @@ public sealed class AgentLoop
 
     /// <summary>
     /// Ferramentas cujo resultado traz texto de fora: arquivo, busca, saída de comando, skill,
-    /// nomes de arquivo e e-mail.
+    /// nomes de arquivo, e-mail e notas da IA (que podem guardar texto vindo de e-mail ou página).
     /// <para>
     /// <c>mail</c> ficava de fora, e o resultado dele é justamente assunto, remetente e resumo
     /// escritos por terceiros. <c>glob</c> também: nome de arquivo é texto que alguém escolheu.
@@ -470,7 +470,7 @@ public sealed class AgentLoop
     {
         Ferramentas.Ler, Ferramentas.Buscar, Ferramentas.Procurar, Ferramentas.Shell,
         Ferramentas.Habilidade, Ferramentas.Email, Ferramentas.LerEmail, Ferramentas.Navegador,
-        Ferramentas.Documento, Ferramentas.Pesquisar
+        Ferramentas.Documento, Ferramentas.Pesquisar, Ferramentas.Nota
     };
 
     /// <summary>

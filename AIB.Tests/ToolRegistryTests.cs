@@ -91,6 +91,14 @@ namespace AIB.Tests
         }
 
         [Fact]
+        public void ADescricaoDoNote_TemOrcamentoProprio()
+        {
+            // Pedido do usuário de 03/12/2026 (notas em Markdown mantidas pela IA).
+            // Teto próprio para não crescer escondida nas requisições ao modelo.
+            new AIB.Services.Tools.NotaTool().Description.Length.Should().BeLessThanOrEqualTo(220);
+        }
+
+        [Fact]
         public async Task FerramentaDesconhecida_NaoLanca_EDevolveErroDescritivo()
         {
             var registry = new ToolRegistry();
@@ -177,10 +185,11 @@ namespace AIB.Tests
             // Desligada, ela responde exatamente isso.
             //
             // remember guarda o que o usuário conta sobre si (LembrarTool); remind agenda
-            // lembretes únicos (LembreteTool). doc lê e grava planilhas, Word e PDF (DocTool).
+            // lembretes únicos (LembreteTool); note mantém notas em Markdown (NotaTool, pedido de
+            // 03/12/2026). doc lê e grava planilhas, Word e PDF (DocTool).
             // file grava, edita e organiza (com lote); write, edit e fs são os motores dela,
             // registrados e fora do schema.
-            names.Should().Equal("browser", "doc", "file", "glob", "grep", "mail", "read", "remember", "remind", "shell");
+            names.Should().Equal("browser", "doc", "file", "glob", "grep", "mail", "note", "read", "remember", "remind", "shell");
         }
 
         [Fact]
@@ -244,7 +253,7 @@ namespace AIB.Tests
 
             var (natives, dynamics) = registry.GetCategorizedTools();
 
-            natives.Should().HaveCount(14, "mail_read é registrada sempre, e só oferecida na conversa de um e-mail; write, edit e fs ficam como motores da file");
+            natives.Should().HaveCount(15, "mail_read é registrada sempre, e só oferecida na conversa de um e-mail; write, edit e fs ficam como motores da file; note entrou em 03/12/2026");
             dynamics.Should().BeEmpty("no lazy loading as skills não entram no registry");
         }
 

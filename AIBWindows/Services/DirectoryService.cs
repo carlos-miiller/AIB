@@ -18,6 +18,9 @@ public static class DirectoryService
     /// <summary>Os modelos de documento do usuário, que a ferramenta doc lista ao lado dos que vêm com o AIB.</summary>
     public static string ModelosDir => Path.Combine(DataDir, "modelos");
 
+    /// <summary>Notas em Markdown mantidas pela IA (ferramenta <c>note</c>).</summary>
+    public static string NotasDir => Path.Combine(DataDir, "notas");
+
     // Arquivos específicos
     public static string SettingsPath => Path.Combine(DataDir, "profile.dat");
 
@@ -38,6 +41,7 @@ public static class DirectoryService
             Directory.CreateDirectory(MemoryDir);
             Directory.CreateDirectory(LogsDir);
             Directory.CreateDirectory(ModelosDir);
+            Directory.CreateDirectory(NotasDir);
 
             Directory.CreateDirectory(CharactersDir);
             SeedMissingCharacters();

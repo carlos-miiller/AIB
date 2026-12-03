@@ -92,7 +92,7 @@ public static class ToolIcons
         Ferramentas.Navegador or Ferramentas.Pesquisar => Navegador,
         Ferramentas.Shell => Terminal,
         Ferramentas.Habilidade => Habilidade,
-        Ferramentas.Documento => Documento,
+        Ferramentas.Documento or Ferramentas.Nota => Documento,
         _ => null
     };
 
