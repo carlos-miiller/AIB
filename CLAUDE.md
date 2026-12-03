@@ -121,7 +121,9 @@ commit**. `Regras de Identidade/` (SEGURANCA, CODIGO_LIMPO, VISUAL) são regras,
 ## Fluxo de trabalho
 
 - **Commit e push só a pedido.** PR contra `main`; quem mescla é o usuário. Depois do merge,
-  atualize a `main` local sem trocar de branch: `git fetch origin main:main`.
+  atualize a `main` local: em outro branch, `git fetch origin main:main`; com a `main` em uso,
+  `git merge --ff-only origin/main`, que se recusa se a mudança alheia na árvore tocar um arquivo
+  que o merge muda (aí fica para depois, sem stash nem reset do que é alheio).
 - **Trabalho alheio na árvore.** Outra sessão costuma deixar mudanças sem commit (ex.: e-mail:
   `Services/Mail/*`, `SettingsService`, `SettingsWindow*`, `ChatWindow.Email.cs`, docs 05/06/07,
   testes de e-mail). Nunca as inclua no seu commit nem as desfaça. Quando o SEU commit precisa
@@ -134,7 +136,8 @@ commit**. `Regras de Identidade/` (SEGURANCA, CODIGO_LIMPO, VISUAL) são regras,
 - **Delegar com o Orca** (`orca orchestration`, guia em `orca skills get orchestration`). Arranjo
   que funcionou (PR #5): o Antigravity (`--agent antigravity`, limite de uso maior) implementa num
   worktree próprio (`--worktree new-child --name <nome> --base-branch main`); o Codex
-  (`--agent codex`) revisa no MESMO worktree, só leitura e sem build; o coordenador confere o diff,
+  (`--agent codex`) revisa no MESMO worktree, só leitura e sem build (bateu no limite de uso: o
+  coordenador revisa); o coordenador confere o diff,
   roda a suíte inteira no worktree e abre o PR. O enunciado vai por `--spec-file`: alvo, arquivos
   permitidos, o que não tocar (lista acima, `Description`, prompt de sistema, `AIB.Avaliacao`),
   testes esperados e o filtro de `dotnet test` com OutDir absoluto do worktree. Correções voltam
