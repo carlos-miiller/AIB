@@ -23,8 +23,12 @@ dotnet test AIB.Tests --filter "FullyQualifiedName~ToolRegistryTests"   # uma cl
 
 - **Com o AIB aberto**, o `AIB.exe` trava a pasta de saída. Mande o build dos testes para outra
   pasta **dentro do repositório** (fora dele, `ThemeResourcesTests` não acha `AIBWindows/` subindo
-  a partir do binário e falha):
-  `dotnet test AIB.Tests "-p:OutDir=AIB.Tests\bin\san\" -p:SelfContained=false`
+  a partir do binário e falha). Use caminho **absoluto**: relativo, o OutDir é resolvido a partir de
+  cada `.csproj` e cria pastas `AIB.Tests` aninhadas (já encheu o disco com 11 GB de build):
+  `dotnet test AIB.Tests "-p:OutDir=$PWD\AIB.Tests\bin\san\" -p:SelfContained=false` (PowerShell;
+  no Git Bash, `"-p:OutDir=$(pwd -W)/AIB.Tests/bin/san/"`). A suíte inteira leva ~10 min.
+- `SkillsPadraoTests.OQueNaoVemComOPrograma_SaiDoDefault` às vezes falha na suíte inteira e passa
+  sozinho: instável, anterior a 12/2026. Rode a classe isolada antes de culpar a sua mudança.
 - Integração com Ollama real (opt-in): `$env:AIB_INTEGRACAO="1"; dotnet test AIB.Tests --filter Categoria=Integracao`.
   PNGs das telas: `AIB_UI_PNG=1` (ver `.env.example`). O app em si não lê variáveis de ambiente.
 - **`AIB.Avaliacao` custa dinheiro.** Ele manda casos ao modelo configurado no app; com OpenRouter,
@@ -96,6 +100,9 @@ commit**. `Regras de Identidade/` (SEGURANCA, CODIGO_LIMPO, VISUAL) são regras,
 - WPF só em `WpfHost.EmSta(...)` (uma thread STA para a suíte inteira); `WpfHost.GarantirRecursos()`
   carrega os estilos. `JanelaDeEnsaio` monta uma `ChatWindow` descartável. Estado estático
   compartilhado exige coleção xUnit declarada (`ContextoGlobal`, `Escrita`, `Historico`, `Skills`).
+- Não há `InternalsVisibleTo`: os testes chegam a membro `internal`/`private` por reflexão
+  (`BindingFlags.NonPublic`) e a controle de XAML por `janela.FindName("InputBox")`. Quando o teste
+  precisa de muita coisa, prefira tornar a peça uma classe pública própria (ex.: `Ui/Corretor`).
 - **Um teste por correção**, com o caso real que motivou a correção no comentário. Comentários
   explicam o porquê e o sintoma visto.
 - Nomes de ferramenta só via `Ferramentas.cs`. A soma das `Description` das ferramentas tem
@@ -110,3 +117,28 @@ commit**. `Regras de Identidade/` (SEGURANCA, CODIGO_LIMPO, VISUAL) são regras,
 - Chaves e senhas só nos cofres DPAPI (`CredentialService`, `MailVault`). E-mail é só leitura e o
   corpo nunca vai para disco. `raw.jsonl` nunca é apagado; a única exceção é
   o reset de fábrica, que é total: esvazia `~/.AIB` inteira, sem `.bak` (`ResetDeFabrica`).
+
+## Fluxo de trabalho
+
+- **Commit e push só a pedido.** PR contra `main`; quem mescla é o usuário. Depois do merge,
+  atualize a `main` local sem trocar de branch: `git fetch origin main:main`.
+- **Trabalho alheio na árvore.** Outra sessão costuma deixar mudanças sem commit (ex.: e-mail:
+  `Services/Mail/*`, `SettingsService`, `SettingsWindow*`, `ChatWindow.Email.cs`, docs 05/06/07,
+  testes de e-mail). Nunca as inclua no seu commit nem as desfaça. Quando o SEU commit precisa
+  mexer num arquivo que tem mudança alheia (ex.: doc 06), monte a versão de `HEAD` + só a sua parte
+  e ponha no índice sem tocar na árvore: `git show HEAD:<arq> > tmp`, aplique a sua mudança em
+  `tmp` e na árvore, `git update-index --cacheinfo 100644,$(git hash-object -w tmp),<arq>`.
+  Confira com `git diff --cached` (só a sua parte) e `git diff` (só a alheia).
+- **Arquivos com BOM e CRLF** (vários `.cs` e docs): edite preservando os dois. Script que regrava
+  o arquivo deve detectar e manter BOM/CRLF.
+- **Delegar com o Orca** (`orca orchestration`, guia em `orca skills get orchestration`). Arranjo
+  que funcionou (PR #5): o Antigravity (`--agent antigravity`, limite de uso maior) implementa num
+  worktree próprio (`--worktree new-child --name <nome> --base-branch main`); o Codex
+  (`--agent codex`) revisa no MESMO worktree, só leitura e sem build; o coordenador confere o diff,
+  roda a suíte inteira no worktree e abre o PR. O enunciado vai por `--spec-file`: alvo, arquivos
+  permitidos, o que não tocar (lista acima, `Description`, prompt de sistema, `AIB.Avaliacao`),
+  testes esperados e o filtro de `dotnet test` com OutDir absoluto do worktree. Correções voltam
+  ao mesmo worker por `orca orchestration send --to dispatch:<id> --body-file`. Dois builds na
+  mesma pasta colidem em `obj/`: um build por worktree por vez. O worktree não tem as mudanças
+  alheias, então a contagem da suíte lá é menor. Depois do merge: `worker-release` e
+  `orca worktree rm --worktree path:<pasta> --delete-branch`.
