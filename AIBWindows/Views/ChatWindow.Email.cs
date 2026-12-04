@@ -139,7 +139,22 @@ public partial class ChatWindow
         // Voltar ao Chat encerra a leitura: o caminho "Caixa de entrada › assunto" não faz
         // sentido fora do modo e-mail, e deixá-lo armado faria o próximo clique em "E-mail"
         // cair numa leitura que o usuário já tinha abandonado.
-        if (!email) _emailEmLeitura = null;
+        if (!email)
+        {
+            bool estavaLendo = _emailEmLeitura != null;
+            _emailEmLeitura = null;
+
+            // A conversa da leitura é a MESMA máquina do chat (ver AplicarEstadoDoModo), então
+            // sem isto o chat herdava as bolhas e o contexto do e-mail: o cartão, o veredito e a
+            // conversa sobre ele seguiam na tela e no histórico do modelo, e a próxima pergunta
+            // do chat era respondida como se ainda fosse sobre aquele e-mail. Nada se perde: a
+            // conversa fica arquivada e "Abrir com" a retoma pelo vínculo com a thread.
+            if (estavaLendo)
+            {
+                if (_isSending) _conversation.CancelGeneration();
+                NovaConversa();
+            }
+        }
 
         AplicarEstadoDoModo();
 

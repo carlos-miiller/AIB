@@ -715,7 +715,19 @@ public sealed class MailAccountSettings
     public bool UseSsl { get; set; } = true;
     public bool IsPrimary { get; set; }
 
-    public MailAccountSettings Clone() => (MailAccountSettings)MemberwiseClone();
+    /// <summary>
+    /// Pastas lidas ALÉM da caixa de entrada, pelo nome completo no servidor. Vazio = só a
+    /// INBOX, que é o que toda conta já gravada faz. Existe por causa dos filtros do Gmail que
+    /// tiram a conversa da caixa de entrada: o que cai num rótulo nunca passava pela triagem.
+    /// </summary>
+    public List<string> Pastas { get; set; } = new();
+
+    public MailAccountSettings Clone()
+    {
+        var copia = (MailAccountSettings)MemberwiseClone();
+        copia.Pastas = new List<string>(Pastas ?? new List<string>());
+        return copia;
+    }
 }
 
 public sealed class SettingsService

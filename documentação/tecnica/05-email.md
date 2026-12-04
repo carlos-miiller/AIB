@@ -62,8 +62,9 @@ e-mails"), lida **a cada batida** — ligar a chave vale sem reiniciar. Roda com
 
 ### Uma passada (`ExecutarAsync` → `PassadaAsync`)
 
-1. Para cada caixa com senha no cofre: `LerAsync` (INBOX) e `ThreadsRespondidasAsync` (pasta de
-   enviados, pedida pelo papel `SpecialFolder.Sent`, não pelo nome).
+1. Para cada caixa com senha no cofre: `LerAsync` (INBOX), `LerPastasAsync` (só se a conta escolheu
+   pastas extras, ver abaixo) e `ThreadsRespondidasAsync` (pasta de enviados, pedida pelo papel
+   `SpecialFolder.Sent`, não pelo nome).
 2. `LerAsync` parte do ponteiro de **triagem** (`LastTriagedUid`) quando o `UidValidity` bate; senão
    relê a janela de `MailWindowDays` (padrão 3, 1–30). O corpo só desce das **40 mais recentes**
    (`TetoDeCorpos`), só a parte de texto (nunca anexo), limpo e cortado em 600 caracteres
@@ -93,6 +94,23 @@ e-mails"), lida **a cada batida** — ligar a chave vale sem reiniciar. Roda com
 
 Eventos: `Trabalhando` (início), `Pronto` (digest com conteúdo), `Terminou` (sempre, no `finally` —
 quem acende o anel tem de apagá-lo, inclusive em erro).
+
+**Pastas além da INBOX.** Filtro do Gmail que tira a conversa da caixa de entrada a deixa só num
+rótulo, e a INBOX sozinha nunca a via. Em Configurações → E-mail, o botão de pasta da conta abre
+`PastasDaContaWindow`: lista o que o servidor oferece (`ListarPastasAsync`; fora INBOX, Enviados,
+Rascunhos, Spam, Lixeira e "Todos os e-mails" — Spam traria phishing para a triagem, e "Todos os e-mails", cada conversa arquivada) e grava a escolha em
+`MailAccountSettings.Pastas`. Vazio é o padrão e equivale ao comportamento antigo. Cada pasta é lida
+em `EXAMINE` pela mesma regra da INBOX, com ponteiro e `UidValidity` próprios
+(`EstadoDaCaixa.Pastas`), porque UID só vale dentro da pasta. Dois cuidados:
+
+- **UIDs colidem entre pastas** e o resto do vigia (veredito do modelo, arquivo da conversa)
+  identifica a mensagem só pelo UID. A pasta extra leva um índice (1–255, derivado do nome, estável
+  quando outra pasta sai da lista) nos 8 bits altos do UID (`PastasDoEmail`); a INBOX é o índice zero
+  e não muda. UID real acima de 16,7 milhões fica de fora em vez de colidir.
+- **A mesma mensagem aparece na INBOX e no rótulo** com UIDs diferentes: o `X-GM-MSGID`
+  (`MensagemDeEmail.IdGmail`) deduplica dentro da passada. `LerConversaAsync` ainda cai em
+  `SpecialFolder.All` quando a conversa não está na INBOX nem em Enviados, para o `mail_read` e o
+  "Recarregar" acharem a que um filtro tirou da caixa de entrada.
 
 Ponteiros em `~/.AIB/email/estado.json` (`EstadoDasCaixas`), chaveado pelo endereço: `LastUid`
 (contagem da tela de configurações) e `LastTriagedUid` (triagem) são **separados** — quando eram um

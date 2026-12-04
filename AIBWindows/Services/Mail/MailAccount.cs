@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 
@@ -37,6 +38,7 @@ public sealed class MailAccount : INotifyPropertyChanged
     private MailAccountStatus _status = MailAccountStatus.Checking;
     private string _statusText = "";
     private DateTime? _lastReadUtc;
+    private IReadOnlyList<string> _pastas = Array.Empty<string>();
 
     /// <summary>
     /// Chave da conta. Comparações em <see cref="StringComparer.OrdinalIgnoreCase"/>: o
@@ -82,6 +84,16 @@ public sealed class MailAccount : INotifyPropertyChanged
     {
         get => _isPrimary;
         set => Definir(ref _isPrimary, value);
+    }
+
+    /// <summary>
+    /// Pastas lidas além da INBOX. Substituída inteira a cada edição, e nunca alterada no
+    /// lugar: é o que faz a mudança chegar ao <see cref="PropertyChanged"/>.
+    /// </summary>
+    public IReadOnlyList<string> Pastas
+    {
+        get => _pastas;
+        set => Definir(ref _pastas, value ?? Array.Empty<string>());
     }
 
     public MailAccountStatus Status

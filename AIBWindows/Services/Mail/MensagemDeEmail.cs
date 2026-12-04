@@ -65,6 +65,10 @@ namespace AIB.Services.Mail;
 /// List-Id e ainda assim pode carregar o aviso que importa.
 /// </para>
 /// </param>
+/// <param name="IdGmail">
+/// X-GM-MSGID. A mesma mensagem na INBOX e num rótulo tem UIDs diferentes e o mesmo id; é o que
+/// deixa a triagem não contá-la duas vezes quando mais de uma pasta é lida.
+/// </param>
 public sealed record MensagemDeEmail(
     uint Uid,
     string ThreadId,
@@ -78,7 +82,8 @@ public sealed record MensagemDeEmail(
     bool NaoLida,
     string Corpo,
     bool EnvioEmMassa = false,
-    string Conta = "")
+    string Conta = "",
+    string IdGmail = "")
 {
     /// <summary>
     /// Quanto do corpo, JÁ LIMPO, é oferecido ao modelo. Menor que antes porque agora são 600

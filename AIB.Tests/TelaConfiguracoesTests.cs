@@ -925,6 +925,96 @@ namespace AIB.Tests
             });
         }
 
+        [Fact]
+        public void AContagemDaTela_NaoZera_OProgressoDaTriagem()
+        {
+            // Defeito real (16/10/2026): o estado.json do usuário tinha lastTriagedUid 0 em toda
+            // caixa, e o vigia abria cada arranque com "primeira triagem, pela data". A varredura
+            // da tela gravava um EstadoDaCaixa novo só com os campos da contagem, e apagava o
+            // ponteiro da triagem e o das pastas extras a cada abertura das configurações.
+            WpfHost.EmSta(() =>
+            {
+                WpfHost.GarantirRecursos();
+                string pasta = PastaTemporaria();
+                string caminho = System.IO.Path.Combine(pasta, "settings.json");
+                var cofre = new MailVault(pasta);
+                var estado = new EstadoDasCaixas(pasta);
+
+                var primeira = new SettingsWindow(
+                    new SettingsService(caminho), PaginaDeConfiguracoes.Email,
+                    new ServicoQueVarre(mensagens: 12, naoLidas: 2, uidValidity: 8271, ultimoUid: 91043),
+                    cofre, estado);
+                Clicar(primeira, "BotaoAdicionarConta");
+                Digitar(primeira, "ana@gmail.com", "abcdefghijklmnop");
+                Clicar(primeira, "BotaoConectarConta");
+                Bombear();
+                primeira.Close();
+
+                // O vigia triou depois: INBOX até 91040 e a pasta "Santo Digital" até 40.
+                var doVigia = estado.Ler("ana@gmail.com")!;
+                doVigia.LastTriagedUid = 91040;
+                doVigia.Pastas["Santo Digital"] = new EstadoDaPasta { UidValidity = 7, LastTriagedUid = 40 };
+                estado.Gravar("ana@gmail.com", doVigia);
+
+                var segunda = new SettingsWindow(
+                    new SettingsService(caminho), PaginaDeConfiguracoes.Email,
+                    new ServicoQueVarre(mensagens: 1, naoLidas: 0, uidValidity: 8271, ultimoUid: 91045),
+                    cofre, estado);
+                Bombear();
+                segunda.Close();
+
+                var depois = estado.Ler("ana@gmail.com")!;
+                depois.LastTriagedUid.Should().Be(91040, "contar não é triar");
+                depois.Pastas["Santo Digital"].LastTriagedUid.Should().Be(40);
+            });
+        }
+
+        [Fact]
+        public void AsPastasEscolhidas_SobremAoFecharEAbrir()
+        {
+            WpfHost.EmSta(() =>
+            {
+                WpfHost.GarantirRecursos();
+                string pasta = PastaTemporaria();
+                string caminho = System.IO.Path.Combine(pasta, "settings.json");
+
+                var servico = new SettingsService(caminho);
+                var cfg = servico.LoadSettings();
+                cfg.MailAccounts = new System.Collections.Generic.List<MailAccountSettings>
+                {
+                    new() { Address = "ana@gmail.com", ImapHost = "imap.gmail.com", IsPrimary = true,
+                            Pastas = new System.Collections.Generic.List<string> { "Santo Digital" } }
+                };
+                servico.SaveSettings(cfg);
+
+                var janela = new SettingsWindow(
+                    new SettingsService(caminho), PaginaDeConfiguracoes.Email,
+                    new MailServiceStub(), new MailVault(pasta), new EstadoDasCaixas(pasta));
+
+                janela.Contas.Contas.Single().Pastas.Should().Equal("Santo Digital");
+                janela.Close();
+            });
+        }
+
+        [Fact]
+        public void ListagemQueFalhou_NaoDesmarca_AsPastasJaEscolhidas()
+        {
+            WpfHost.EmSta(() =>
+            {
+                WpfHost.GarantirRecursos();
+
+                var janela = PastasDaContaWindow.Montar(
+                    null, "ana@gmail.com",
+                    oferecidas: System.Array.Empty<string>(),
+                    marcadas: new[] { "Santo Digital" });
+
+                janela.Escolhidas().Should().Equal("Santo Digital");
+
+                janela.Linhas[0].Marcada = false;
+                janela.Escolhidas().Should().BeEmpty("desmarcar é escolha do usuário");
+            });
+        }
+
         /// <summary>Serviço que conecta e devolve uma varredura com números fixos.</summary>
         private sealed class ServicoQueVarre : IMailService
         {

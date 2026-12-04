@@ -312,7 +312,8 @@ public sealed class MailDigestService : IDisposable
         var regras = RegrasDoVigia.Ler(_caminhoDasRegras);
         var lidas = new List<MensagemDeEmail>();
         var respondidas = new List<ThreadRespondida>();
-        var progresso = new List<(string Endereco, EstadoDaCaixa? Guardado, LeituraDaCaixa Leitura)>();
+        var progresso = new List<(string Endereco, EstadoDaCaixa? Guardado, LeituraDaCaixa Leitura,
+            IReadOnlyList<LeituraDePasta> Extras)>();
 
         foreach (var caixa in caixas)
         {
@@ -331,8 +332,19 @@ public sealed class MailDigestService : IDisposable
 
             lidas.AddRange(leitura.Mensagens);
 
+            // As pastas que o usuário escolheu além da INBOX: o filtro do Gmail que tira a
+            // conversa da caixa de entrada a deixa só num rótulo, e dali ela nunca era vista.
+            var extras = caixa.Pastas is { Count: > 0 }
+                ? await _email.LerPastasAsync(
+                    caixa.Address, senha, endpoint,
+                    DateTime.UtcNow.AddDays(-config.MailWindowDays),
+                    guardado, caixa.Address, caixa.Pastas, ct).ConfigureAwait(false)
+                : Array.Empty<LeituraDePasta>();
+
+            lidas.AddRange(SemRepetidas(extras, leitura.Mensagens));
+
             // O progresso só é gravado se esta passada TRIAR — ver o fim do laço.
-            progresso.Add((caixa.Address, guardado, leitura));
+            progresso.Add((caixa.Address, guardado, leitura, extras));
 
             // A pasta de enviados diz em que conversas ELE escreveu. Sai de graça, sem modelo,
             // e é o que sustenta "quem responde geralmente espera retorno".
@@ -413,8 +425,8 @@ public sealed class MailDigestService : IDisposable
             return DigestoDeEmail.Vazio;
         }
 
-        foreach (var (endereco, guardado, leitura) in progresso)
-            GravarProgresso(endereco, guardado, leitura);
+        foreach (var (endereco, guardado, leitura, extras) in progresso)
+            GravarProgresso(endereco, guardado, leitura, extras);
 
         _ignoradasPeloModelo = 0;
         var itens = await ResumirAsync(sobem, config, ct).ConfigureAwait(false);
@@ -718,7 +730,7 @@ public sealed class MailDigestService : IDisposable
                     ArquivoDeConversas.Agora(m.RecebidaUtc),
                     m.Uid, m.De, m.Assunto,
                     baseDaLinha.Urgency.ToString(), baseDaLinha.Description,
-                    Minha: false, Origem: "vigia"), config.MailJournalDays);
+                    Minha: EhDaPropriaConta(m), Origem: "vigia"), config.MailJournalDays);
 
                 // Derivado do ARQUIVO, nunca do lote. O agrupamento por lote só enxerga UMA
                 // passada: a thread triada ontem que recebe resposta hoje chegaria como
@@ -782,6 +794,14 @@ public sealed class MailDigestService : IDisposable
     }
 
     /// <summary>
+    /// A mensagem saiu da própria caixa: a cópia do que você enviou que volta para a caixa de
+    /// entrada. Não é resposta de ninguém, e anotá-la como "da outra parte" tirava a conversa de
+    /// "Aguardando retorno".
+    /// </summary>
+    private static bool EhDaPropriaConta(MensagemDeEmail m) =>
+        string.Equals(ConversaDeEmail.Endereco(m.De), m.Conta, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
     /// Guarda até onde o VIGIA triou, sem tocar no ponteiro da contagem.
     /// <para>
     /// Os dois ponteiros são separados por um defeito visto em produção: eram o mesmo campo, e
@@ -794,9 +814,23 @@ public sealed class MailDigestService : IDisposable
     /// compara com a antiga. Leitura vazia não zera nada.
     /// </para>
     /// </summary>
-    private void GravarProgresso(string endereco, EstadoDaCaixa? guardado, LeituraDaCaixa leitura)
+    private void GravarProgresso(
+        string endereco, EstadoDaCaixa? guardado, LeituraDaCaixa leitura,
+        IReadOnlyList<LeituraDePasta> extras)
     {
-        if (leitura.UidValidity == 0) return;
+        var pastas = ProgressoDasPastas(guardado, extras);
+
+        if (leitura.UidValidity == 0)
+        {
+            // A INBOX não foi lida (servidor fora do ar, por exemplo): o ponteiro dela fica
+            // como estava, e só as pastas extras que foram lidas avançam.
+            if (!extras.Any(p => p.UidValidity != 0)) return;
+
+            var antes = guardado ?? new EstadoDaCaixa();
+            antes.Pastas = pastas;
+            _estado.Gravar(endereco, antes);
+            return;
+        }
 
         bool renumerou = guardado != null && guardado.UidValidity != leitura.UidValidity;
 
@@ -816,8 +850,57 @@ public sealed class MailDigestService : IDisposable
             LastReadUtc = guardado?.LastReadUtc,
 
             LastTriagedUid = triado,
-            LastTriageUtc = DateTime.UtcNow
+            LastTriageUtc = DateTime.UtcNow,
+            Pastas = pastas
         });
+    }
+
+    /// <summary>
+    /// O ponteiro de cada pasta extra depois desta leitura. Mesma regra da INBOX: selo trocado
+    /// descarta o ponteiro, leitura vazia não zera nada, e pasta que não foi lida desta vez
+    /// (ou saiu da configuração) conserva o que tinha.
+    /// </summary>
+    private static Dictionary<string, EstadoDaPasta> ProgressoDasPastas(
+        EstadoDaCaixa? guardado, IReadOnlyList<LeituraDePasta> extras)
+    {
+        var pastas = guardado?.Pastas != null
+            ? new Dictionary<string, EstadoDaPasta>(guardado.Pastas)
+            : new Dictionary<string, EstadoDaPasta>();
+
+        foreach (var e in extras)
+        {
+            if (e.UidValidity == 0) continue;
+
+            pastas.TryGetValue(e.Pasta, out var anterior);
+            bool renumerou = anterior != null && anterior.UidValidity != e.UidValidity;
+
+            pastas[e.Pasta] = new EstadoDaPasta
+            {
+                UidValidity = e.UidValidity,
+                LastTriagedUid = renumerou || anterior == null
+                    ? e.UltimoUid
+                    : Math.Max(anterior.LastTriagedUid, e.UltimoUid)
+            };
+        }
+
+        return pastas;
+    }
+
+    /// <summary>
+    /// As mensagens das pastas extras que ainda não vieram da INBOX nem de outra pasta. A mesma
+    /// mensagem num rótulo e na caixa de entrada tem UIDs diferentes e o mesmo X-GM-MSGID;
+    /// triar as duas triplicaria o aviso. Sem id (servidor que não é Gmail) não há como saber, e
+    /// a mensagem entra.
+    /// </summary>
+    private static IEnumerable<MensagemDeEmail> SemRepetidas(
+        IReadOnlyList<LeituraDePasta> extras, IReadOnlyList<MensagemDeEmail> daInbox)
+    {
+        var vistos = new HashSet<string>(
+            daInbox.Where(m => m.IdGmail.Length > 0).Select(m => m.IdGmail), StringComparer.Ordinal);
+
+        foreach (var m in extras.SelectMany(e => e.Mensagens))
+            if (m.IdGmail.Length == 0 || vistos.Add(m.IdGmail))
+                yield return m;
     }
 
     /// <summary>
@@ -1059,7 +1142,7 @@ public sealed class MailDigestService : IDisposable
             _conversas.Anotar(chave, new EntradaDaConversa(
                 ArquivoDeConversas.Agora(m.RecebidaUtc), m.Uid, m.De, m.Assunto,
                 nameof(MailUrgency.Media), RespostaPendente,
-                Minha: false, Origem: "sondagem"), config.MailJournalDays);
+                Minha: EhDaPropriaConta(m), Origem: "sondagem"), config.MailJournalDays);
 
             var estado = _conversas.EstadoDe(chave);
             if (estado == null) continue;
@@ -1139,7 +1222,22 @@ public sealed class MailDigestService : IDisposable
 
         // Sondagem sem novidade não apaga o digest da manhã: a lista continua mostrando o
         // que ainda não foi tratado, em vez de esvaziar sozinho às 9h20.
-        if (digesto.Itens.Count > 0 || digesto.Rajadas.Count > 0) Ultimo = digesto;
+        //
+        // E um digest com novidade SOMA à lista, não a substitui: cada passada só tria o que
+        // chegou depois da anterior, então trocar tudo pelos itens dela deixava a tela com três
+        // linhas no lugar das dezenas que já estavam ali (visto ao rodar "Ler os e-mails agora"
+        // com a caixa cheia). A conversa que voltou a ser triada troca a linha antiga pela nova.
+        if (digesto.Itens.Count > 0 || digesto.Rajadas.Count > 0)
+        {
+            var trocadas = new HashSet<string>(
+                digesto.Itens.Select(ArquivoDeConversas.ChaveDaConversa), StringComparer.Ordinal);
+
+            var mantidas = _ignoradas.Filtrar(
+                Ultimo.Itens.Where(i => !trocadas.Contains(ArquivoDeConversas.ChaveDaConversa(i))).ToList())
+                .Visiveis;
+
+            Ultimo = digesto with { Itens = Ordenar(mantidas.Concat(digesto.Itens)) };
+        }
 
         if (digesto.TemAlgoADizer) Pronto?.Invoke(digesto);
         return digesto;

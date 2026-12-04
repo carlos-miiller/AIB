@@ -95,6 +95,40 @@ public interface IMailService
         CancellationToken ct);
 
     /// <summary>
+    /// As pastas da conta que a tela oferece para leitura, pelo nome completo no servidor.
+    /// <para>
+    /// Fora a INBOX (sempre lida), e fora Enviados, Rascunhos, Spam e Lixeira: Enviados já tem
+    /// leitura própria, e Spam e Lixeira trariam phishing para a triagem.
+    /// </para>
+    /// <para>
+    /// MEMBRO PADRÃO: devolve vazio. Só o cliente IMAP de verdade sabe listar, e os dublês de
+    /// ensaio não precisam escrever um método que não usam.
+    /// </para>
+    /// </summary>
+    Task<IReadOnlyList<string>> ListarPastasAsync(
+        string endereco, string senhaDeApp, ImapEndpoint endpoint, CancellationToken ct)
+        => Task.FromResult<IReadOnlyList<string>>(Array.Empty<string>());
+
+    /// <summary>
+    /// Lê as pastas escolhidas além da INBOX, com a mesma regra de <see cref="LerAsync"/>: só
+    /// leitura, corpo por <c>BODY.PEEK</c>, e a partir do ponteiro de cada pasta em
+    /// <see cref="EstadoDaCaixa.Pastas"/>.
+    /// <para>
+    /// MEMBRO PADRÃO: devolve vazio, pelo mesmo motivo de <see cref="ListarPastasAsync"/>.
+    /// </para>
+    /// </summary>
+    Task<IReadOnlyList<LeituraDePasta>> LerPastasAsync(
+        string endereco,
+        string senhaDeApp,
+        ImapEndpoint endpoint,
+        DateTime desdeUtc,
+        EstadoDaCaixa? guardado,
+        string enderecoDoUsuario,
+        IReadOnlyList<string> pastas,
+        CancellationToken ct)
+        => Task.FromResult<IReadOnlyList<LeituraDePasta>>(Array.Empty<LeituraDePasta>());
+
+    /// <summary>
     /// As conversas em que o USUÁRIO escreveu, lidas da pasta de enviados.
     /// <para>
     /// Sai de graça e sem modelo nenhum: mensagem em <c>[Gmail]/Sent</c> traz a mesma

@@ -370,8 +370,21 @@ namespace AIB.Tests
 
             propriedades.Should().BeEquivalentTo(new[]
             {
-                "Address", "ImapHost", "ImapPort", "UseSsl", "IsPrimary"
+                "Address", "ImapHost", "ImapPort", "UseSsl", "IsPrimary", "Pastas"
             });
+        }
+
+        [Fact]
+        public void ClonarAConta_COPIA_AsPastas_ENaoAReferencia()
+        {
+            // As pastas são uma lista, e o Clone era MemberwiseClone: a cópia mexia na lista do
+            // cache de configurações e, por ele, nas das outras janelas.
+            var original = new MailAccountSettings { Address = "a@x.com", Pastas = { "Santo Digital" } };
+
+            var copia = original.Clone();
+            copia.Pastas.Add("Outra");
+
+            original.Pastas.Should().Equal("Santo Digital");
         }
     }
 

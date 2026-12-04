@@ -37,6 +37,12 @@ public sealed class EstadoDaCaixa
     public DateTime? LastReadUtc { get; set; }
 
     /// <summary>
+    /// Progresso da triagem nas pastas lidas além da INBOX, pelo nome da pasta. UID só vale
+    /// dentro da pasta, então cada uma tem o seu ponteiro e o seu selo.
+    /// </summary>
+    public Dictionary<string, EstadoDaPasta> Pastas { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
     /// Se este estado pode ser usado para ir DIRETO às mensagens novas, em vez de reler a
     /// janela inteira por data.
     /// <para>
