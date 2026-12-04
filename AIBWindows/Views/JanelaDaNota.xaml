@@ -31,26 +31,48 @@
     </shell:WindowChrome.WindowChrome>
 
     <Window.Resources>
-        <!-- Botão clicável de cada tarefa (- [ ] / - [x]): plano, hover suave e raio 6. -->
-        <Style x:Key="BotaoTarefaNota" TargetType="Button">
-            <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Padding" Value="6,3"/>
-            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-            <Setter Property="VerticalContentAlignment" Value="Top"/>
+        <!--
+            Caixa de tarefa (- [ ] / - [x]) do DocumentoDaNota: 16, raio 4, borda TextMuted 1,5;
+            marcada = PrimaryBrush com ✓ branco (§4.11). Desabilitada (linha que Notas.Marcar não
+            troca, como tarefa dentro de citação) fica a meia opacidade e sem mão.
+        -->
+        <Style x:Key="CaixaTarefaNota" TargetType="CheckBox">
             <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Margin" Value="0,0,9,0"/>
             <Setter Property="Template">
                 <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Fundo"
-                                Background="{TemplateBinding Background}"
-                                CornerRadius="6"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter/>
+                    <ControlTemplate TargetType="CheckBox">
+                        <Border x:Name="Caixa"
+                                Width="16" Height="16"
+                                CornerRadius="4"
+                                Background="Transparent"
+                                BorderBrush="{StaticResource TextMutedBrush}"
+                                BorderThickness="1.5">
+                            <Path x:Name="Visto"
+                                  Data="M3.5,8.2 L6.5,11.2 L12.5,4.8"
+                                  Stroke="White"
+                                  StrokeThickness="1.8"
+                                  StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round"
+                                  StrokeLineJoin="Round"
+                                  Width="16" Height="16"
+                                  Margin="-1.5"
+                                  Visibility="Collapsed"/>
                         </Border>
                         <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Caixa" Property="Background" Value="{StaticResource PrimaryBrush}"/>
+                                <Setter TargetName="Caixa" Property="BorderThickness" Value="0"/>
+                                <Setter TargetName="Visto" Property="Margin" Value="0"/>
+                                <Setter TargetName="Visto" Property="Visibility" Value="Visible"/>
+                            </Trigger>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Fundo" Property="Background" Value="{StaticResource SurfaceHoverSoftBrush}"/>
+                                <Setter TargetName="Caixa" Property="BorderBrush" Value="{StaticResource TextSecondaryBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.5"/>
+                                <Setter Property="Cursor" Value="Arrow"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -59,8 +81,9 @@
         </Style>
     </Window.Resources>
 
+    <!-- GlassNotaBrush, e não GlassBrush: a 90% o texto de trás vazava no da nota. -->
     <Border x:Name="CascaNota"
-            Background="{StaticResource GlassBrush}"
+            Background="{StaticResource GlassNotaBrush}"
             BorderBrush="{StaticResource BorderCardBrush}"
             BorderThickness="1"
             CornerRadius="14"
@@ -80,6 +103,7 @@
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
 
@@ -103,8 +127,25 @@
                                VerticalAlignment="Center"
                                Margin="9,0,9,0"/>
 
-                    <Button x:Name="BotaoFechar"
+                    <!-- Mostra o .md da nota selecionado no Explorer (pedido de 04/12/2026). -->
+                    <Button x:Name="BotaoPasta"
                             Grid.Column="2"
+                            Style="{StaticResource IconButton}"
+                            Width="28" Height="28"
+                            Margin="0,0,2,0"
+                            ToolTip="Mostrar na pasta"
+                            shell:WindowChrome.IsHitTestVisibleInChrome="True"
+                            Click="BotaoPasta_Click">
+                        <Path Data="M1.5,3.5 V11 H12.5 V5 H6.8 L5.4,3.2 H1.5 Z"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                              StrokeThickness="1.3"
+                              StrokeLineJoin="Round"
+                              Width="14" Height="14"
+                              Stretch="Uniform"/>
+                    </Button>
+
+                    <Button x:Name="BotaoFechar"
+                            Grid.Column="3"
                             Style="{StaticResource IconButton}"
                             Width="28" Height="28"
                             ToolTip="Fechar"
@@ -131,7 +172,24 @@
                                FontSize="11.5"
                                Foreground="{StaticResource TextMutedBrush}"
                                TextWrapping="Wrap"/>
-                    <StackPanel x:Name="CorpoMd" Margin="0,14,0,0"/>
+                    <!--
+                        Markdown completo (DocumentoDaNota). RichTextBox só leitura para o texto
+                        poder ser selecionado e copiado; IsDocumentEnabled deixa caixa e link
+                        clicáveis dentro do documento.
+                    -->
+                    <RichTextBox x:Name="CorpoMd"
+                                 Margin="0,14,0,0"
+                                 IsReadOnly="True"
+                                 IsDocumentEnabled="True"
+                                 Background="Transparent"
+                                 BorderThickness="0"
+                                 Padding="0"
+                                 Foreground="{StaticResource TextBodyBrush}"
+                                 SelectionBrush="{StaticResource AccentLilacBrush}"
+                                 FocusVisualStyle="{x:Null}"
+                                 VerticalScrollBarVisibility="Disabled"
+                                 HorizontalScrollBarVisibility="Disabled"
+                                 PreviewMouseWheel="CorpoMd_PreviewMouseWheel"/>
                 </StackPanel>
             </ScrollViewer>
 

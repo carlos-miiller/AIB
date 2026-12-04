@@ -1006,5 +1006,69 @@ namespace AIB.Tests
 
                 janela.Close();
             });
-        }    }
+        }
+
+        // Pedido de 04/12/2026: a janela da nota com Markdown COMPLETO (títulos, tabela, listas
+        // aninhadas e numeradas, tarefas, citação, código, link). A janela monta e desenha com
+        // tudo isso; com AIB_UI_PNG=1 sai o PNG para conferir contra o mock (§4.11).
+        [Fact]
+        public void JanelaDaNota_ComMarkdownCompleto_Desenha()
+        {
+            string md = string.Join("\n", new[]
+            {
+                "# Plantão de hoje",
+                "Resumo do **chamado 4512**, com `VPN-SP` e ~~janela antiga~~.",
+                "",
+                "## Tarefas",
+                "- [ ] Ligar para o fornecedor",
+                "- [x] Enviar relatório",
+                "    - [ ] Anexar o *log* do FortiAnalyzer",
+                "",
+                "### Passos",
+                "1. Confirmar acesso",
+                "2. Trocar o roteador",
+                "   - levar cabo console",
+                "",
+                "> Aviso do cliente: janela só depois das 18h.",
+                "",
+                "| Serviço | Status | Prazo |",
+                "|---|:-:|--:|",
+                "| VPN | ok | 12:00 |",
+                "| E-mail | lento | 18:00 |",
+                "",
+                "```",
+                "ping 10.0.0.1 -n 4",
+                "```",
+                "",
+                "---",
+                "Detalhes em [portal](https://exemplo.com.br/chamado/4512)."
+            });
+
+            string raiz = Path.Combine(Path.GetTempPath(), "aib-smoke-nota-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                using var notas = new AIB.Services.Notas(raiz);
+                var nota = notas.Gravar("Plantão de hoje", md, "Bitrix24");
+
+                EmSta(() =>
+                {
+                    GarantirRecursos();
+                    var janela = new JanelaDaNota(notas, nota);
+                    try
+                    {
+                        Desenhar(janela, "janela-nota-markdown", 440, 760);
+                        janela.CaixasDeTarefa.Should().HaveCount(3);
+                    }
+                    finally
+                    {
+                        janela.Close();
+                    }
+                });
+            }
+            finally
+            {
+                try { Directory.Delete(raiz, recursive: true); } catch { }
+            }
+        }
+    }
 }
