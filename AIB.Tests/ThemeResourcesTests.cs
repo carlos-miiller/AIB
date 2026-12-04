@@ -142,5 +142,25 @@ namespace AIB.Tests
                 bloco.Should().Contain("#E28743").And.Contain("Offset=\"1.00\"");
             }
         }
+
+        [Fact]
+        public void JanelaDaNota_UsaVidroQuaseOpaco_NosDoisTemas()
+        {
+            // Pedido de 04/12/2026: com o GlassBrush (90%), o texto da janela de trás vazava e se
+            // misturava ao da nota. Blur nativo é proibido (VISUAL.MD §1), então a nota tem o
+            // próprio vidro, mais opaco.
+            string temas = Path.Combine(RaizDoProjeto(), "AIBWindows", "Themes");
+            foreach (string arquivo in Directory.GetFiles(temas, "Cores.*.xaml"))
+            {
+                var m = Regex.Match(File.ReadAllText(arquivo),
+                    @"x:Key=""GlassNotaBrush""\s+Color=""#([0-9A-Fa-f]{2})[0-9A-Fa-f]{6}""");
+                m.Success.Should().BeTrue($"GlassNotaBrush com #AARRGGBB em {Path.GetFileName(arquivo)}");
+                Convert.ToInt32(m.Groups[1].Value, 16).Should().BeGreaterThanOrEqualTo(0xF7,
+                    $"o fundo não pode atravessar a nota ({Path.GetFileName(arquivo)})");
+            }
+
+            File.ReadAllText(Path.Combine(RaizDoProjeto(), "AIBWindows", "Views", "JanelaDaNota.xaml"))
+                .Should().Contain("Background=\"{StaticResource GlassNotaBrush}\"");
+        }
     }
 }

@@ -77,6 +77,12 @@ public sealed class Notas : IDisposable
         @"^([ \t]*(?:[-*+]|\d+\.)[ \t]+\[)([ xX])(\](?:[ \t]|$).*)$",
         RegexOptions.Compiled);
 
+    /// <summary>
+    /// Se <paramref name="linha"/> tem a caixa que <see cref="Marcar"/> sabe trocar. A janela da
+    /// nota só deixa clicável a caixa dessa linha.
+    /// </summary>
+    public static bool TemCaixa(string? linha) => linha != null && CaixaTarefa.IsMatch(linha);
+
     private readonly string _raiz;
     private readonly object _vigiaLock = new();
     private event Action? _mudou;
@@ -370,6 +376,9 @@ public sealed class Notas : IDisposable
 
     private static object TravaPasta(string raiz) => TravasPasta.GetOrAdd(raiz, _ => new object());
     private static object TravaDe(string caminho) => TravasNota.GetOrAdd(caminho, _ => new object());
+
+    /// <summary>Arquivo .md da nota (exista ou não); nulo se o id não cabe na pasta.</summary>
+    public string? Caminho(string? id) => CaminhoDe(id);
 
     private string? CaminhoDe(string? id)
     {

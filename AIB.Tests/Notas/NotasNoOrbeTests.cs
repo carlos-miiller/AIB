@@ -311,15 +311,61 @@ public class NotasNoOrbeTests
                     janela.Topmost.Should().BeTrue();
                     janela.ShowInTaskbar.Should().BeFalse();
 
-                    var corpo = (StackPanel)janela.FindName("CorpoMd");
-                    var primeiroCheckbox = AcharTodos<Button>(corpo).First(b => b.Tag is int);
+                    var primeiroCheckbox = janela.CaixasDeTarefa.First();
                     primeiroCheckbox.Tag.Should().Be(2, "linha 2 em Nota.Texto (depois do título e linha em branco)");
 
-                    Clicar(primeiroCheckbox);
+                    // O clique de verdade troca o IsChecked antes do Click; aqui, igual.
+                    primeiroCheckbox.IsChecked = true;
+                    primeiroCheckbox.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
 
                     var relida = notas.Ler(criada.Id)!;
                     relida.Texto.Split('\n')[2].Should().Be("- [x] Confirmar assentos M365");
                     relida.Texto.Split('\n')[3].Should().Be("- [ ] Revisar backup");
+                }
+                finally
+                {
+                    orbe.Close();
+                }
+            });
+        }
+        finally
+        {
+            Limpar(raiz, notas);
+        }
+    }
+
+    [Fact]
+    public void BotaoPasta_FicaAEsquerdaDoX_EMostraOArquivoDaNota()
+    {
+        // Pedido de 04/12/2026: botão ao lado esquerdo do X que leva à pasta da nota. Mostra o
+        // .md selecionado (dentro da raiz das notas), não só a pasta.
+        var (raiz, notas) = NovaPasta();
+        try
+        {
+            var criada = notas.Gravar("Plantão de hoje", "texto", "Bitrix24");
+
+            WpfHost.EmSta(() =>
+            {
+                WpfHost.GarantirRecursos();
+                var orbe = new ShadowAssistantWindow { Notas = notas };
+                try
+                {
+                    orbe.AbrirBarra();
+                    var janela = orbe.AbrirNota(criada.Id)!;
+                    var mostrados = new List<string>();
+                    janela.MostrarNaPasta = mostrados.Add;
+
+                    var pasta = (System.Windows.Controls.Button)janela.FindName("BotaoPasta");
+                    var fechar = (System.Windows.Controls.Button)janela.FindName("BotaoFechar");
+                    Grid.GetColumn(pasta).Should().Be(Grid.GetColumn(fechar) - 1);
+                    pasta.ToolTip.Should().Be("Mostrar na pasta");
+
+                    pasta.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+
+                    mostrados.Should().ContainSingle();
+                    File.Exists(mostrados[0]).Should().BeTrue();
+                    Path.GetDirectoryName(mostrados[0]).Should().Be(notas.Raiz);
+                    janela.IsVisible.Should().BeTrue("mostrar a pasta não fecha a nota");
                 }
                 finally
                 {

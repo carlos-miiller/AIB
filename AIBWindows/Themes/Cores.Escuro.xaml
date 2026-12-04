@@ -25,6 +25,9 @@
          (Gaussian/Acrylic/DWM) dá glitch de render no Windows e custa frame.
          Chat A1 / Configurações A1. -->
     <SolidColorBrush x:Key="GlassBrush"            Color="#E6121216"/>
+    <!-- Vidro da janela da nota, a 97%: a 90%, texto de outra janela atrás vazava e se
+         misturava ao da nota (04/12/2026). Texto longo pede fundo quase opaco. -->
+    <SolidColorBrush x:Key="GlassNotaBrush"        Color="#F7121216"/>
 
     <SolidColorBrush x:Key="SurfaceCardBrush"      Color="#09FFFFFF"/>
     <SolidColorBrush x:Key="SurfaceCodeBrush"      Color="#4D000000"/>

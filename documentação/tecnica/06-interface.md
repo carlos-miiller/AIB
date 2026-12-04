@@ -453,7 +453,8 @@ fica no monitor primário, centralizado, 45 px acima da barra de tarefas
   texto ou fechar a barra desfaz o aviso. A barra não tem lugar para o alerta inteiro da janela de
   chat.
 - **Notas da IA** (`ShadowAssistantWindow.Notas.cs`, `JanelaDaNota.xaml.cs`,
-  `Services/Notas/NotaMarkdown.cs`, `NotaGeometria.cs` — `shadow-assistant.html` §4.11 e A18):
+  `Ui/DocumentoDaNota.cs`, `Services/Notas/NotaMarkdown.cs`, `NotaGeometria.cs` —
+  `shadow-assistant.html` §4.11 e A18):
   - **Instância única:** `App.OnStartup` cria uma única `Notas` (depois de `ApplyFromSettings`),
     passa-a ao `ToolRegistry` (`NotaTool`) e a liga ao orbe pela propriedade `Notas` (fora do
     construtor, para os testes sem `Notas` seguirem sem o botão). Sem `Notas`, `BotaoNotas` não
@@ -474,17 +475,37 @@ fica no monitor primário, centralizado, 45 px acima da barra de tarefas
     nota.
   - **Janela da nota (`JanelaDaNota`):** uma `Window` sem chrome por nota aberta (`WindowChrome`
     com `CaptionHeight=40` e `ResizeBorderThickness=6`, `Topmost`, `ShowInTaskbar=False`,
-    `Owner` = orbe). Abre em 440×480 à direita da barra com a base alinhada à base dela; as
+    `Owner` = orbe), fundo `GlassNotaBrush` (vidro quase opaco, sem blur). Na barra de título,
+    à esquerda do X, o botão de pasta (`BotaoPasta`, "Mostrar na pasta") mostra o `.md` da nota
+    selecionado no Explorer (`Notas.Caminho` + `LinksDeArquivo.Mostrar`; sem o arquivo, abre a
+    pasta das notas). Abre em 440×480 à direita da barra com a base alinhada à base dela; as
     seguintes abrem em cascata de 28 px para cima/esquerda (`NotaGeometria.PosicaoInicial`);
     mínimo 320×240. Posição e tamanho ficam lembrados por nota em memória e são puxados para
     dentro da `WorkArea` (`NotaGeometria.Limitar`) ao reabrir ou quando os monitores/DPI mudam.
     Escolher no menu uma nota já aberta traz a janela dela para a frente sem duplicar. O corpo
-    traz a linha de meta (hora, fonte e `"marcar aqui não altera a fonte"`) e renderiza o
-    subconjunto `## seção`, `- [ ]` / `- [x]`, `- lista`, `**negrito**` e `` `código` ``
-    (`NotaMarkdown`). Cada checkbox chama `Notas.Marcar(id, linha, feita)` com o índice base 0 de
-    `Nota.Texto`; o usuário não edita o texto. Quando a nota muda com a janela aberta, ela
-    recarrega e acende em lilás (`NotaDestaqueBrush`) por 1,6 s as linhas novas ou alteradas
-    (`NotaMarkdown.LinhasAlteradas`, via LCS).
+    traz a linha de meta (hora, fonte e `"marcar aqui não altera a fonte"`) e o texto num
+    `RichTextBox` só leitura (`CorpoMd`, texto selecionável; a roda do mouse passa para
+    `RoloCorpo`).
+  - **Visualizador de Markdown (`DocumentoDaNota`):** renderizador próprio da árvore do Markdig
+    (`DocumentoDaNota.Interpretador`: tabelas pipe e grid, ênfases extras, tarefas, autolinks,
+    listas extras, notas de rodapé, listas de definição, quebra simples vira quebra, HTML
+    desligado) para `FlowDocument`, só com tokens do tema. Desenha títulos de 1 a 6, parágrafo,
+    negrito, itálico, tachado, sublinhado (`++`), marca-texto (`==`), sobrescrito e subscrito,
+    código inline e em bloco, lista com marcador, numerada (com início, letras ou romanos) e
+    aninhada, tarefa, citação (borda lilás de 3 px), tabela (cabeçalho e alinhamento por coluna),
+    divisória, link, lista de definição e nota de rodapé. É próprio, e não o `MarkdownViewer` das
+    bolhas, porque cada checkbox precisa da linha de origem. Cada checkbox (estilo
+    `CaixaTarefaNota`) chama `Notas.Marcar(id, linha, feita)` com o índice base 0 de
+    `Nota.Texto`; se `Marcar` falha, a janela redesenha e a caixa volta. Tarefa dentro de citação
+    aparece desabilitada (`Notas.Marcar` não acha essa linha). A tarefa feita fica em
+    `TextMutedBrush` e tachada só no texto. O usuário não edita o texto.
+  - **Segurança do visualizador:** a nota pode trazer texto de e-mail. Imagem nunca é buscada
+    (vira `[imagem: alt]`, URL no tooltip: imagem remota avisaria o remetente). Link só abre se for
+    `http`, `https` ou `mailto` (`DocumentoDaNota.LinkAbre`), pelo shell, com a URL no tooltip; os
+    outros viram texto. HTML aparece como texto.
+  - **Destaque:** quando a nota muda com a janela aberta, ela recarrega e acende em lilás
+    (`NotaDestaqueBrush`) por 1,6 s o bloco que cobre cada linha nova ou alterada
+    (`NotaMarkdown.LinhasAlteradas`, via LCS); em tabela acende a linha da tabela, não a célula.
   - **Grupo do orbe (A18) e restauração:** ativar uma `JanelaDaNota` dispara `Deactivated` no orbe.
     No `Deactivated` do orbe, das flutuantes ou de qualquer nota, `ConferirFoco` adia em
     `DispatcherPriority.Background` (depois da entrada pendente, quando a outra janela já está ativa) e só fecha a barra se `PerdeuFoco` indicar que nenhuma janela do
@@ -883,7 +904,7 @@ dois.
 
 | Grupo | Exemplos |
 |---|---|
-| Superfícies | `GlassBrush` (#E6121216, o "vidro fumê": cor sólida a 90%, sem blur), `SurfaceCardBrush`, `SurfaceInputBarBrush`, `SurfaceCodeBrush` |
+| Superfícies | `GlassBrush` (#E6121216, o "vidro fumê": cor sólida a 90%, sem blur), `GlassNotaBrush` (o mesmo a 97%, só na `JanelaDaNota`: a 90% o texto de trás vazava no da nota), `SurfaceCardBrush`, `SurfaceInputBarBrush`, `SurfaceCodeBrush` |
 | Bordas | `BorderCardBrush`, `DividerBrush`, `AccentBorderBrush`, `DangerBorderBrush` |
 | Texto e cores de estado | `TextStrongBrush` a `TextMutedBrush`, `AccentLilacBrush`, `SuccessBrush`, `DangerBrush`, `WarnBrush` |
 | Preenchimentos | `AccentFill08Brush` a `AccentFill14Brush`, `DangerFill*`, `WarnFill10Brush` |
@@ -921,6 +942,7 @@ dicionário ausente) e tem de ser o mesmo do token.
 | `AlturaParaRaioConverter` | Raio = metade da altura; é o que anima o morph do orbe |
 | `MaiusculaConverter` | Rótulos em caixa alta sem alterar o dado |
 | `MarkdownPipelines` | Pipeline Markdig único das bolhas da IA (quebra de linha simples vira quebra) |
+| `DocumentoDaNota` | Markdown da nota para `FlowDocument`, com a linha de origem em cada checkbox e o bloco a acender |
 | `ShrinkWrap`, `FlowDocumentMeasure` | Bolha da IA com a largura do conteúdo |
 | `LetterSpacing` | `letter-spacing` das specs em `TextBlock` |
 | `ToolIcons`, `FileTypeIcons` | Ícones de operação (cadeia) e de tipo de arquivo (painel) |

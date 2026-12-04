@@ -2,21 +2,16 @@ using System;
 using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
-using System.Windows.Shapes;
 using AIB.Services;
+using AIB.Ui;
 
 // WinForms entra junto com o WPF em net8.0-windows e traz homônimos.
-using Brush = System.Windows.Media.Brush;
-using Brushes = System.Windows.Media.Brushes;
-using Button = System.Windows.Controls.Button;
+using CheckBox = System.Windows.Controls.CheckBox;
 using Color = System.Windows.Media.Color;
-using FontFamily = System.Windows.Media.FontFamily;
 using KeyEventArgs = System.Windows.Input.KeyEventArgs;
-using VerticalAlignment = System.Windows.VerticalAlignment;
 
 namespace AIB.Views;
 
@@ -44,6 +39,12 @@ public partial class JanelaDaNota : Window
 
     /// <summary>Linhas acesas no último recarregamento (para diagnóstico e testes).</summary>
     public IReadOnlyCollection<int> UltimasLinhasDestacadas { get; private set; } = Array.Empty<int>();
+
+    /// <summary>
+    /// O que o botão de pasta faz com o caminho do .md. Trocável para o teste não abrir o
+    /// Explorer de verdade.
+    /// </summary>
+    public Action<string> MostrarNaPasta { get; set; } = LinksDeArquivo.Mostrar;
 
     public JanelaDaNota(Notas notas, Nota nota)
     {
@@ -88,210 +89,36 @@ public partial class JanelaDaNota : Window
     public void AlternarTarefa(int linha, bool feita)
     {
         var (atualizada, erro) = _notas.Marcar(NotaId, linha, feita);
-        if (erro != null || atualizada == null) return;
+        if (erro != null || atualizada == null)
+        {
+            // A caixa já mudou na tela com o clique; sem gravar, ela volta ao que o disco diz.
+            Console.WriteLine($"[NOTAS] {erro}");
+            RenderizarCorpo(_textoAtual ?? "", new HashSet<int>());
+            return;
+        }
 
         // Atualiza _textoAtual já aqui: quando o FileSystemWatcher disparar 150 ms depois,
         // LinhasAlteradas verá texto igual e não acenderá lilás para o próprio clique do usuário.
         Atualizar(atualizada, destacarMudancas: false);
     }
 
+    /// <summary>As caixas de tarefa do documento na tela, na ordem do texto (Tag = linha).</summary>
+    public IReadOnlyList<CheckBox> CaixasDeTarefa { get; private set; } = Array.Empty<CheckBox>();
+
     private void RenderizarCorpo(string texto, HashSet<int> destacar)
     {
         PararDestaques();
-        CorpoMd.Children.Clear();
 
-        var blocos = NotaMarkdown.Analisar(texto);
-        var corBody = (Brush)FindResource("TextBodyBrush");
-        var corStrong = (Brush)FindResource("TextStrongBrush");
-        var corSecondary = (Brush)FindResource("TextSecondaryBrush");
-        var corMuted = (Brush)FindResource("TextMutedBrush");
-        var corCodigoFundo = (Brush)FindResource("SurfaceCodeBrush");
-        var corPrimaria = (Brush)FindResource("PrimaryBrush");
-        var fonteMono = (FontFamily)FindResource("MonoFontFamily");
-        var estiloTarefa = (Style)FindResource("BotaoTarefaNota");
+        var doc = DocumentoDaNota.Montar(texto, this, destacar, AlternarTarefa);
+        CorpoMd.Document = doc.Documento;
+        CaixasDeTarefa = doc.Caixas;
 
-        for (int idx = 0; idx < blocos.Count; idx++)
-        {
-            var b = blocos[idx];
-            var proximo = idx + 1 < blocos.Count ? blocos[idx + 1] : null;
-            bool acender = destacar.Contains(b.Linha);
-
-            UIElement linhaVisual = b.Tipo switch
-            {
-                TipoBlocoNota.Secao => CriarSecao(b, idx == 0, corSecondary, corStrong, corCodigoFundo, fonteMono),
-                TipoBlocoNota.Tarefa => CriarTarefa(b, proximo?.Tipo != TipoBlocoNota.Tarefa, estiloTarefa, corBody, corStrong, corMuted, corPrimaria, corCodigoFundo, fonteMono),
-                TipoBlocoNota.ItemLista => CriarItemLista(b, proximo?.Tipo != TipoBlocoNota.ItemLista, corBody, corStrong, corSecondary, corCodigoFundo, fonteMono),
-                _ => CriarParagrafo(b, corBody, corStrong, corCodigoFundo, fonteMono)
-            };
-
-            if (acender)
-            {
-                linhaVisual = EnvolverComDestaque(linhaVisual);
-            }
-
-            CorpoMd.Children.Add(linhaVisual);
-        }
+        foreach (var elemento in doc.Destacados)
+            elemento.Background = Acender();
     }
 
-    private static UIElement CriarSecao(
-        BlocoNota b, bool primeira, Brush corSecondary, Brush corStrong, Brush corCodigoFundo, FontFamily fonteMono)
-    {
-        var tb = new TextBlock
-        {
-            FontSize = 11,
-            FontWeight = FontWeights.SemiBold,
-            Foreground = corSecondary,
-            TextWrapping = TextWrapping.Wrap,
-            Margin = new Thickness(0, primeira ? 0 : 16, 0, 6)
-        };
-        PreencherInlines(tb.Inlines, b.Trechos, maiuscula: true, riscada: false, corStrong, corCodigoFundo, fonteMono);
-        return tb;
-    }
-
-    private UIElement CriarTarefa(
-        BlocoNota b, bool ultimaDoGrupo, Style estilo,
-        Brush corBody, Brush corStrong, Brush corMuted, Brush corPrimaria, Brush corCodigoFundo, FontFamily fonteMono)
-    {
-        var caixa = new Border
-        {
-            Width = 16,
-            Height = 16,
-            CornerRadius = new CornerRadius(4),
-            Margin = new Thickness(0, 3, 10, 0),
-            VerticalAlignment = VerticalAlignment.Top,
-            Background = b.Feita ? corPrimaria : Brushes.Transparent,
-            BorderBrush = b.Feita ? Brushes.Transparent : corMuted,
-            BorderThickness = new Thickness(b.Feita ? 0 : 1.5)
-        };
-
-        if (b.Feita)
-        {
-            caixa.Child = new Path
-            {
-                Data = Geometry.Parse("M3.5,8.2 L6.5,11.2 L12.5,4.8"),
-                Stroke = Brushes.White,
-                StrokeThickness = 1.8,
-                StrokeStartLineCap = PenLineCap.Round,
-                StrokeEndLineCap = PenLineCap.Round,
-                StrokeLineJoin = PenLineJoin.Round
-            };
-        }
-
-        var texto = new TextBlock
-        {
-            FontSize = 14.5,
-            LineHeight = 22.5,
-            TextWrapping = TextWrapping.Wrap,
-            Foreground = b.Feita ? corMuted : corBody,
-            TextDecorations = b.Feita ? TextDecorations.Strikethrough : null
-        };
-        PreencherInlines(texto.Inlines, b.Trechos, maiuscula: false, riscada: b.Feita, corStrong, corCodigoFundo, fonteMono);
-
-        var grade = new Grid();
-        grade.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        grade.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        Grid.SetColumn(caixa, 0);
-        Grid.SetColumn(texto, 1);
-        grade.Children.Add(caixa);
-        grade.Children.Add(texto);
-
-        int linha = b.Linha;
-        bool proximoEstado = !b.Feita;
-
-        var botao = new Button
-        {
-            Style = estilo,
-            Content = grade,
-            Tag = linha,
-            Margin = new Thickness(-6, 0, -6, ultimaDoGrupo ? 8 : 2)
-        };
-        botao.Click += (_, _) => AlternarTarefa(linha, proximoEstado);
-        return botao;
-    }
-
-    private static UIElement CriarItemLista(
-        BlocoNota b, bool ultimaDoGrupo, Brush corBody, Brush corStrong, Brush corSecondary, Brush corCodigoFundo, FontFamily fonteMono)
-    {
-        var ponto = new TextBlock
-        {
-            Text = "•",
-            FontSize = 14.5,
-            LineHeight = 22.5,
-            Foreground = corSecondary,
-            HorizontalAlignment = System.Windows.HorizontalAlignment.Center
-        };
-
-        var texto = new TextBlock
-        {
-            FontSize = 14.5,
-            LineHeight = 22.5,
-            Foreground = corBody,
-            TextWrapping = TextWrapping.Wrap
-        };
-        PreencherInlines(texto.Inlines, b.Trechos, maiuscula: false, riscada: false, corStrong, corCodigoFundo, fonteMono);
-
-        var grade = new Grid { Margin = new Thickness(0, 2, 0, ultimaDoGrupo ? 8 : 2) };
-        grade.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(20) });
-        grade.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        Grid.SetColumn(ponto, 0);
-        Grid.SetColumn(texto, 1);
-        grade.Children.Add(ponto);
-        grade.Children.Add(texto);
-        return grade;
-    }
-
-    private static UIElement CriarParagrafo(
-        BlocoNota b, Brush corBody, Brush corStrong, Brush corCodigoFundo, FontFamily fonteMono)
-    {
-        var tb = new TextBlock
-        {
-            FontSize = 14.5,
-            LineHeight = 22.5,
-            Foreground = corBody,
-            TextWrapping = TextWrapping.Wrap,
-            Margin = new Thickness(0, 0, 0, 8)
-        };
-        PreencherInlines(tb.Inlines, b.Trechos, maiuscula: false, riscada: false, corStrong, corCodigoFundo, fonteMono);
-        return tb;
-    }
-
-    private static void PreencherInlines(
-        InlineCollection destino,
-        IReadOnlyList<TrechoNota> trechos,
-        bool maiuscula,
-        bool riscada,
-        Brush corStrong,
-        Brush corCodigoFundo,
-        FontFamily fonteMono)
-    {
-        foreach (var t in trechos)
-        {
-            string s = maiuscula ? t.Texto.ToUpperInvariant() : t.Texto;
-            switch (t.Tipo)
-            {
-                case TipoTrechoNota.Negrito:
-                    var negrito = new Run(s) { FontWeight = FontWeights.SemiBold };
-                    if (!riscada) negrito.Foreground = corStrong;
-                    destino.Add(negrito);
-                    break;
-
-                case TipoTrechoNota.Codigo:
-                    destino.Add(new Run(" " + s + " ")
-                    {
-                        FontFamily = fonteMono,
-                        FontSize = 13,
-                        Background = corCodigoFundo
-                    });
-                    break;
-
-                default:
-                    destino.Add(new Run(s));
-                    break;
-            }
-        }
-    }
-
-    private Border EnvolverComDestaque(UIElement conteudo)
+    /// <summary>Pincel lilás que apaga em 1,6 s (§4.11): a linha que a IA mudou acende e some.</summary>
+    private SolidColorBrush Acender()
     {
         var corInicio = ((SolidColorBrush)FindResource("NotaDestaqueBrush")).Color;
         var corFim = Color.FromArgb(0, corInicio.R, corInicio.G, corInicio.B);
@@ -303,13 +130,22 @@ public partial class JanelaDaNota : Window
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
         };
         pincel.BeginAnimation(SolidColorBrush.ColorProperty, animacao);
+        return pincel;
+    }
 
-        return new Border
+    /// <summary>
+    /// O documento engole a roda do mouse (o RichTextBox tem rolagem própria, desligada); aqui
+    /// ela segue para o rolo da janela, que é quem rola a nota.
+    /// </summary>
+    private void CorpoMd_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (e.Handled) return;
+        e.Handled = true;
+        RoloCorpo.RaiseEvent(new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta)
         {
-            CornerRadius = new CornerRadius(6),
-            Background = pincel,
-            Child = conteudo
-        };
+            RoutedEvent = MouseWheelEvent,
+            Source = sender
+        });
     }
 
     private void PararDestaques()
@@ -324,6 +160,12 @@ public partial class JanelaDaNota : Window
         if (e.Key == Key.Escape && EscapePedida?.Invoke() == true)
             e.Handled = true;
     }
+
+    /// <summary>
+    /// Mostra o .md selecionado no Explorer; sem arquivo (apagado agora), abre a pasta das notas.
+    /// </summary>
+    private void BotaoPasta_Click(object sender, RoutedEventArgs e) =>
+        MostrarNaPasta(_notas.Caminho(NotaId) ?? _notas.Raiz);
 
     private void BotaoFechar_Click(object sender, RoutedEventArgs e)
     {
