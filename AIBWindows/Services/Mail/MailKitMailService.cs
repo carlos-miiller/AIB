@@ -266,7 +266,8 @@ public sealed class MailKitMailService : IMailService
         MessageSummaryItems.UniqueId | MessageSummaryItems.Flags |
         MessageSummaryItems.InternalDate | MessageSummaryItems.Envelope |
         MessageSummaryItems.BodyStructure |
-        MessageSummaryItems.GMailThreadId | MessageSummaryItems.GMailLabels;
+        MessageSummaryItems.GMailThreadId | MessageSummaryItems.GMailLabels |
+        MessageSummaryItems.GMailMessageId;
 
     /// <summary>
     /// O FETCH da triagem, com os três headers que denunciam disparo para lista.
@@ -395,6 +396,183 @@ public sealed class MailKitMailService : IMailService
         }
     }
 
+    // ─────────────────────────────────────────────────────────────────────────
+    // Pastas além da INBOX
+    // ─────────────────────────────────────────────────────────────────────────
+
+    public async Task<IReadOnlyList<string>> ListarPastasAsync(
+        string endereco, string senhaDeApp, ImapEndpoint endpoint, CancellationToken ct)
+    {
+        using var cliente = NovoCliente();
+
+        try
+        {
+            await cliente.ConnectAsync(endpoint.Host, endpoint.Port,
+                endpoint.UseSsl ? SecureSocketOptions.SslOnConnect : SecureSocketOptions.StartTls, ct)
+                .ConfigureAwait(false);
+
+            await cliente.AuthenticateAsync(endereco, senhaDeApp, ct).ConfigureAwait(false);
+
+            var todas = await cliente.GetFoldersAsync(cliente.PersonalNamespaces[0], false, ct)
+                .ConfigureAwait(false);
+
+            var nomes = todas
+                .Where(p => OferecePasta(p))
+                .Select(p => p.FullName)
+                .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+
+            await DesconectarAsync(cliente).ConfigureAwait(false);
+            return nomes;
+        }
+        catch (OperationCanceledException)
+        {
+            await DesconectarAsync(cliente).ConfigureAwait(false);
+            throw;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[EMAIL] {endereco}: não consegui listar as pastas — {ex.GetType().Name}: {ex.Message}");
+            await DesconectarAsync(cliente).ConfigureAwait(false);
+            return Array.Empty<string>();
+        }
+    }
+
+    /// <summary>
+    /// Se a tela pode oferecer a pasta. Fora: a que não guarda mensagem (só agrupa), a INBOX
+    /// (sempre lida), Enviados (tem leitura própria), Rascunhos, Spam, Lixeira e "Todos os
+    /// e-mails" do Gmail: ela tem tudo o que não é Spam nem Lixeira, e escolhida traria de volta à
+    /// triagem cada conversa arquivada da janela. A releitura de uma conversa já a usa por conta
+    /// própria (<see cref="AcrescentarSemRepetir"/>).
+    /// </summary>
+    private static bool OferecePasta(IMailFolder pasta) => OferecePasta(pasta.FullName, pasta.Attributes);
+
+    /// <inheritdoc cref="OferecePasta(IMailFolder)"/>
+    public static bool OferecePasta(string nome, FolderAttributes atributos)
+    {
+        if (atributos.HasFlag(FolderAttributes.NoSelect)) return false;
+        if (string.Equals(nome, "INBOX", StringComparison.OrdinalIgnoreCase)) return false;
+
+        const FolderAttributes fora = FolderAttributes.Sent | FolderAttributes.Drafts |
+                                      FolderAttributes.Junk | FolderAttributes.Trash |
+                                      FolderAttributes.All;
+        return (atributos & fora) == 0;
+    }
+
+    public async Task<IReadOnlyList<LeituraDePasta>> LerPastasAsync(
+        string endereco,
+        string senhaDeApp,
+        ImapEndpoint endpoint,
+        DateTime desdeUtc,
+        EstadoDaCaixa? guardado,
+        string enderecoDoUsuario,
+        IReadOnlyList<string> pastas,
+        CancellationToken ct)
+    {
+        if (pastas == null || pastas.Count == 0) return Array.Empty<LeituraDePasta>();
+
+        using var cliente = NovoCliente();
+        var saida = new List<LeituraDePasta>();
+
+        try
+        {
+            await cliente.ConnectAsync(endpoint.Host, endpoint.Port,
+                endpoint.UseSsl ? SecureSocketOptions.SslOnConnect : SecureSocketOptions.StartTls, ct)
+                .ConfigureAwait(false);
+
+            await cliente.AuthenticateAsync(endereco, senhaDeApp, ct).ConfigureAwait(false);
+
+            string eu = (enderecoDoUsuario ?? endereco ?? "").Trim().ToLowerInvariant();
+            var indices = PastasDoEmail.Indices(pastas);
+            int comCorpo = 0;
+
+            foreach (string nome in pastas)
+            {
+                ct.ThrowIfCancellationRequested();
+
+                // Uma pasta que sumiu (apagada no Gmail) não derruba as outras.
+                try
+                {
+                    var pasta = await cliente.GetFolderAsync(nome, ct).ConfigureAwait(false);
+                    await pasta.OpenAsync(FolderAccess.ReadOnly, ct).ConfigureAwait(false);
+
+                    var estado = guardado != null && guardado.Pastas.TryGetValue(nome, out var g) ? g : null;
+                    bool incremental = estado != null && estado.ServeParaTriar(pasta.UidValidity);
+
+                    var uids = incremental
+                        ? await pasta.SearchAsync(AcimaDe(estado!.LastTriagedUid), ct).ConfigureAwait(false)
+                        : await pasta.SearchAsync(SearchQuery.DeliveredAfter(desdeUtc.Date.AddDays(-1)), ct)
+                            .ConfigureAwait(false);
+
+                    var lidas = new List<MensagemDeEmail>();
+                    uint ultimo = 0;
+
+                    if (uids.Count > 0)
+                    {
+                        var resumos = await pasta.FetchAsync(uids, PedidoDaTriagem(), ct).ConfigureAwait(false);
+
+                        // O ponteiro avança por TUDO o que a busca trouxe, e não só pelo que cabe
+                        // na janela: o que ficou de fora não pode voltar na passada seguinte.
+                        ultimo = resumos.Select(r => r.UniqueId.Id).DefaultIfEmpty(0u).Max();
+
+                        // A janela vale SEMPRE aqui, ao contrário da INBOX. Numa pasta do Gmail o
+                        // UID nasce quando o rótulo é aplicado, não quando o e-mail chegou: um
+                        // filtro aplicado a conversas existentes (ou um rótulo novo) dá UID novo a
+                        // mensagem de meses atrás, e "UID acima do ponteiro" a trazia como se fosse
+                        // nova — 401 mensagens de junho a setembro numa passada só.
+                        var candidatas = resumos
+                            .Where(r => NaJanela(r.InternalDate, desdeUtc))
+                            .OrderByDescending(r => r.InternalDate ?? DateTimeOffset.MinValue)
+                            .ToList();
+
+                        foreach (var r in candidatas)
+                        {
+                            ct.ThrowIfCancellationRequested();
+
+                            // Zero é UID que não cabe no índice da pasta: fica de fora em vez de
+                            // colidir com outra mensagem.
+                            if (PastasDoEmail.Codificar(indices[nome], r.UniqueId.Id) == 0) continue;
+
+                            string corpo = comCorpo < TetoDeCorpos
+                                ? await CorpoAsync(pasta, r, ct).ConfigureAwait(false)
+                                : "";
+
+                            if (corpo.Length > 0) comCorpo++;
+                            lidas.Add(Converter(r, eu, corpo, indices[nome]));
+                        }
+                    }
+
+                    Console.WriteLine($"[VIGIA] {endereco}: pasta {nome} — {lidas.Count} mensagem(ns) para triar" +
+                                      (incremental ? $", a partir do UID {estado!.LastTriagedUid}." : ", pela data."));
+
+                    saida.Add(new LeituraDePasta(nome, lidas, pasta.UidValidity, ultimo));
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    Console.WriteLine($"[VIGIA] {endereco}: pasta {nome} ilegível — {ex.GetType().Name}: {ex.Message}");
+                }
+            }
+
+            await DesconectarAsync(cliente).ConfigureAwait(false);
+            return saida;
+        }
+        catch (OperationCanceledException)
+        {
+            await DesconectarAsync(cliente).ConfigureAwait(false);
+            throw;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[VIGIA] {endereco}: pastas ilegíveis — {ex.GetType().Name}: {ex.Message}");
+            await DesconectarAsync(cliente).ConfigureAwait(false);
+            return saida;
+        }
+    }
+
     /// <summary>
     /// O texto da mensagem, já encurtado.
     /// <para>
@@ -455,7 +633,8 @@ public sealed class MailKitMailService : IMailService
         return System.Text.RegularExpressions.Regex.Replace(sb.ToString(), @"\s+", " ").Trim();
     }
 
-    private static MensagemDeEmail Converter(IMessageSummary r, string enderecoDoUsuario, string corpo)
+    private static MensagemDeEmail Converter(
+        IMessageSummary r, string enderecoDoUsuario, string corpo, int indiceDaPasta = 0)
     {
         var de = r.Envelope?.From?.Mailboxes?.FirstOrDefault();
 
@@ -466,7 +645,7 @@ public sealed class MailKitMailService : IMailService
         var rotulos = r.GMailLabels?.ToArray() ?? Array.Empty<string>();
 
         return new MensagemDeEmail(
-            Uid: r.UniqueId.Id,
+            Uid: PastasDoEmail.Codificar(indiceDaPasta, r.UniqueId.Id),
             ThreadId: r.GMailThreadId?.ToString() ?? "",
             De: (de?.Address ?? "").Trim().ToLowerInvariant(),
             NomeDoRemetente: string.IsNullOrWhiteSpace(de?.Name) ? (de?.Address ?? "?") : de!.Name,
@@ -478,7 +657,8 @@ public sealed class MailKitMailService : IMailService
             NaoLida: r.Flags.HasValue && !r.Flags.Value.HasFlag(MessageFlags.Seen),
             Corpo: corpo,
             EnvioEmMassa: EhDeLista(r.Headers),
-            Conta: enderecoDoUsuario);
+            Conta: enderecoDoUsuario,
+            IdGmail: r.GMailMessageId?.ToString() ?? "");
     }
 
     /// <summary>
@@ -547,6 +727,20 @@ public sealed class MailKitMailService : IMailService
                 await LerDaPastaAsync(enviados, thrid, endereco, tetoDoCorpo, lidas, ct).ConfigureAwait(false);
             }
 
+            // Mensagem que um filtro tirou da caixa de entrada: no Gmail ela continua em "Todos os
+            // e-mails", e só lá. SEMPRE se olha, e não só quando nada foi achado: a conversa que
+            // você começou já tem a sua mensagem em Enviados, e a resposta, num rótulo, ficava de
+            // fora — o mail_read relia "1 mensagem" e a Ellen dizia que ninguém respondeu.
+            if (cliente.GetFolder(SpecialFolder.All) is { } todos)
+            {
+                await todos.OpenAsync(FolderAccess.ReadOnly, ct).ConfigureAwait(false);
+
+                var doTodos = new List<(DateTimeOffset? Quando, MensagemDeEmail Mensagem)>();
+                await LerDaPastaAsync(todos, thrid, endereco, tetoDoCorpo, doTodos, ct).ConfigureAwait(false);
+
+                AcrescentarSemRepetir(lidas, doTodos, comEnviados);
+            }
+
             if (lidas.Count == 0)
             {
                 Console.WriteLine($"[VIGIA] {endereco}: conversa {threadId} não está mais na caixa.");
@@ -575,6 +769,33 @@ public sealed class MailKitMailService : IMailService
                               $"{ex.GetType().Name}: {ex.Message}");
             await DesconectarAsync(cliente).ConfigureAwait(false);
             return Array.Empty<MensagemDeEmail>();
+        }
+    }
+
+    /// <summary>
+    /// Junta o que veio de "Todos os e-mails" ao que já se leu, sem repetir. A INBOX e Enviados
+    /// também estão lá, com UIDs diferentes e o mesmo X-GM-MSGID. Sem <paramref name="comEnviados"/>
+    /// o que você mesmo escreveu (rótulo <c>\Sent</c>) fica de fora, como já ficava: o
+    /// "Recarregar" tria, e não há o que triar no que você escreveu.
+    /// </summary>
+    public static void AcrescentarSemRepetir(
+        List<(DateTimeOffset? Quando, MensagemDeEmail Mensagem)> lidas,
+        IEnumerable<(DateTimeOffset? Quando, MensagemDeEmail Mensagem)> doTodos,
+        bool comEnviados)
+    {
+        var vistos = new HashSet<string>(
+            lidas.Select(l => l.Mensagem.IdGmail).Where(i => i.Length > 0), StringComparer.Ordinal);
+
+        foreach (var item in doTodos)
+        {
+            var m = item.Mensagem;
+
+            if (m.IdGmail.Length > 0 && !vistos.Add(m.IdGmail)) continue;
+
+            bool minha = m.Rotulos.Any(r => string.Equals(r, "\\Sent", StringComparison.OrdinalIgnoreCase));
+            if (minha && !comEnviados) continue;
+
+            lidas.Add(item);
         }
     }
 

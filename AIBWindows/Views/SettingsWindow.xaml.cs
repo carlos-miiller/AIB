@@ -917,6 +917,7 @@ public partial class SettingsWindow : Window
                 ImapPort = gravada.ImapPort,
                 UseSsl = gravada.UseSsl,
                 IsPrimary = gravada.IsPrimary,
+                Pastas = gravada.Pastas?.ToList() ?? new List<string>(),
                 HasPassword = _cofre.Existe(gravada.Address)
             };
 
@@ -982,7 +983,8 @@ public partial class SettingsWindow : Window
         ImapHost = conta.ImapHost,
         ImapPort = conta.ImapPort,
         UseSsl = conta.UseSsl,
-        IsPrimary = conta.IsPrimary
+        IsPrimary = conta.IsPrimary,
+        Pastas = conta.Pastas.ToList()
     };
 
     private void AdicionarConta_Click(object sender, RoutedEventArgs e)
@@ -1192,6 +1194,51 @@ public partial class SettingsWindow : Window
                           "a próxima passada recomeça pela data.");
     }
 
+    /// <summary>
+    /// Escolhe as pastas que a triagem lê além da caixa de entrada.
+    /// <para>
+    /// A lista vem do servidor na hora do clique. Sem rede, a janela abre só com o que já estava
+    /// marcado e avisa: nada é desmarcado por causa de uma listagem que falhou.
+    /// </para>
+    /// </summary>
+    private async void PastasDaConta_Click(object sender, RoutedEventArgs e)
+    {
+        if (ContaDoBotao(sender) is not MailAccount conta) return;
+
+        IReadOnlyList<string> oferecidas = Array.Empty<string>();
+        string? senha = _cofre.Ler(conta.Address);
+
+        if (_servicoDeEmail.Disponivel && !string.IsNullOrEmpty(senha))
+        {
+            string antes = conta.StatusText;
+            conta.StatusText = $"{conta.ImapHost}:{conta.ImapPort} · listando as pastas…";
+
+            try
+            {
+                oferecidas = await _servicoDeEmail.ListarPastasAsync(
+                    conta.Address, senha,
+                    new ImapEndpoint(conta.ImapHost, conta.ImapPort, conta.UseSsl),
+                    _cancelamento.Token).ConfigureAwait(true);
+            }
+            catch (OperationCanceledException)
+            {
+                return;   // janela fechou no meio
+            }
+            finally
+            {
+                conta.StatusText = antes;
+            }
+        }
+
+        var escolhidas = PastasDaContaWindow.Escolher(this, conta.Address, oferecidas, conta.Pastas);
+        if (escolhidas == null) return;
+
+        conta.Pastas = escolhidas;
+        PersistirContas();
+
+        Console.WriteLine($"[EMAIL] {conta.Address}: {escolhidas.Count} pasta(s) além da INBOX na triagem.");
+    }
+
     private void RemoverConta_Click(object sender, RoutedEventArgs e)
     {
         if (ContaDoBotao(sender) is not MailAccount conta) return;
@@ -1319,11 +1366,21 @@ public partial class SettingsWindow : Window
         // de outra numeração, onde "maior" não quer dizer "mais recente".
         uint ultimoUid = r.Incremental ? Math.Max(partida, r.UltimoUid) : r.UltimoUid;
 
+        // O ponteiro da TRIAGEM e os das pastas extras são do vigia: esta contagem só os
+        // carrega adiante. Gravar um estado novo só com os campos da contagem zerava
+        // LastTriagedUid a cada abertura das configurações (estado.json com lastTriagedUid 0
+        // e o vigia reabrindo "primeira triagem, pela data" a cada arranque). Selo trocado
+        // descarta tudo: numeração nova não se compara com a antiga.
+        bool mesmoSelo = guardado != null && guardado.UidValidity == r.UidValidity;
+
         _estado.Gravar(conta.Address, new EstadoDaCaixa
         {
             UidValidity = r.UidValidity,
             LastUid = ultimoUid,
-            LastReadUtc = DateTime.UtcNow
+            LastReadUtc = DateTime.UtcNow,
+            LastTriagedUid = mesmoSelo ? guardado!.LastTriagedUid : 0,
+            LastTriageUtc = mesmoSelo ? guardado!.LastTriageUtc : null,
+            Pastas = guardado?.Pastas ?? new Dictionary<string, EstadoDaPasta>()
         });
 
         conta.Status = MailAccountStatus.Ok;

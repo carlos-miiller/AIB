@@ -299,6 +299,57 @@ namespace AIB.Tests
         }
 
         [Fact]
+        public void VoltarAoChat_NaoLEVA_ACONVERSA_DoEmail()
+        {
+            // Defeito real (16/10/2026): com a leitura de um e-mail aberta, o botão de cima para
+            // o modo Chat só trocava a visibilidade. As bolhas do e-mail (cartão, veredito,
+            // conversa) seguiam na tela e no histórico do modelo, e o chat continuava "sobre"
+            // aquele e-mail.
+            EmSta(() =>
+            {
+                WpfHost.GarantirRecursos();
+                var janela = JanelaDeEnsaio.Nova();
+                var bolhas = Achar<StackPanel>(janela, "MessagesPanel");
+
+                Achar<RadioButton>(janela, "ModoEmail").IsChecked = true;
+                janela.EntrarNaLeitura(Email());
+                bolhas.Children.Add(new TextBlock { Text = "conversa sobre o contrato" });
+                Achar<TextBlock>(janela, "ChatTitleText").Text = "Jurídico — contrato Vertex";
+
+                Achar<RadioButton>(janela, "ModoChat").IsChecked = true;
+
+                bolhas.Children.OfType<TextBlock>().Select(t => t.Text)
+                    .Should().NotContain("conversa sobre o contrato");
+                Achar<TextBlock>(janela, "ChatTitleText").Text.Should().Be("Nova conversa");
+
+                janela.Close();
+            });
+        }
+
+        [Fact]
+        public void VoltarAoChat_DepoisDaLISTA_NaoApagaAConversaDoChat()
+        {
+            // O contrário do caso acima: quem só olhou a caixa e voltou não perde o que
+            // estava conversando.
+            EmSta(() =>
+            {
+                WpfHost.GarantirRecursos();
+                var janela = JanelaDeEnsaio.Nova();
+                var bolhas = Achar<StackPanel>(janela, "MessagesPanel");
+
+                bolhas.Children.Add(new TextBlock { Text = "conversa sobre código" });
+
+                Achar<RadioButton>(janela, "ModoEmail").IsChecked = true;
+                Achar<RadioButton>(janela, "ModoChat").IsChecked = true;
+
+                bolhas.Children.OfType<TextBlock>().Select(t => t.Text)
+                    .Should().Contain("conversa sobre código");
+
+                janela.Close();
+            });
+        }
+
+        [Fact]
         public void OPlaceholder_USA_ONomeDaPersonalidade_NaoOTituloDaConversa()
         {
             // Já saiu na tela "Fale com Nova conversa sobre este e-mail...": o nome vinha de

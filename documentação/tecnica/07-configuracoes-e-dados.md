@@ -248,7 +248,7 @@ Várias opções nascem desligadas por decisão registrada no comentário de cad
 - Fica dentro de `credentials/` para o reset de fábrica levá-la junto.
 - `MailVault.Ler` devolve `null` quando não há senha ou o blob não decifra (outra máquina, outro usuário) — nunca uma string de erro, que passaria por qualquer checagem de preenchimento e iria ao servidor como senha.
 - `MailVault.Remover` é chamado pelo mesmo comando que tira a conta da lista, para não deixar credencial órfã.
-- `UserAppSettings.MailAccounts` guarda endereço, host, porta, SSL e conta principal — **sem senha**, e sem o status de conexão, que é de tempo de execução.
+- `UserAppSettings.MailAccounts` guarda endereço, host, porta, SSL, conta principal e as pastas lidas além da INBOX (`Pastas`) — **sem senha**, e sem o status de conexão, que é de tempo de execução.
 - O construtor aceita uma raiz alternativa para os testes.
 
 ### Cofre de aliases: `Cofre`

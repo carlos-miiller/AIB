@@ -354,12 +354,24 @@ public sealed class ArquivoDeConversas
     public Estado? EstadoDe(string chave)
     {
         var entradas = Ler(chave);
-        return entradas.Count == 0 ? null : Resumir(entradas);
+        return entradas.Count == 0 ? null : Resumir(entradas, ContaDaChave(chave));
     }
 
-    /// <summary>Função pura: o estado a partir das entradas. Existe separada para ser testável.</summary>
-    public static Estado Resumir(IReadOnlyList<EntradaDaConversa> entradas)
+    /// <summary>
+    /// Função pura: o estado a partir das entradas. Existe separada para ser testável.
+    /// <para>
+    /// <paramref name="conta"/> é o endereço da caixa. Mensagem DE si mesmo conta como sua, mesmo
+    /// gravada como de outro: a cópia da mensagem enviada que cai na caixa de entrada (Cc, ou
+    /// um filtro) era triada como "Baixa" da outra parte, e a conversa em que você aguardava
+    /// retorno passava a "Para você responder" sem ninguém ter respondido.
+    /// </para>
+    /// </summary>
+    public static Estado Resumir(IReadOnlyList<EntradaDaConversa> entradas, string conta = "")
     {
+        bool Minha(EntradaDaConversa e) =>
+            e.Minha || (conta.Length > 0
+                        && string.Equals(ConversaDeEmail.Endereco(e.De ?? ""), conta, StringComparison.OrdinalIgnoreCase));
+
         var ordenadas = entradas.OrderBy(e => DiarioDeTriagem.Quando(e.Em)).ToList();
         var ultima = ordenadas[^1];
 
@@ -372,24 +384,24 @@ public sealed class ArquivoDeConversas
         // urgência daquilo que você está respondendo e só vira "Aguardando retorno" — senão
         // responder apagaria o motivo de ela existir.
         var comVeredito = ordenadas.LastOrDefault(
-            e => !e.Minha && !string.IsNullOrWhiteSpace(e.Urgencia));
+            e => !Minha(e) && !string.IsNullOrWhiteSpace(e.Urgencia));
 
         // O ASSUNTO é o da mais recente QUE TEM assunto. As suas gravadas antes de 16/10/2026
         // vieram sem ele, e uma resposta sua deixava a conversa sem nome na tela.
         var comAssunto = ordenadas.LastOrDefault(e => !string.IsNullOrWhiteSpace(e.Assunto));
 
-        var minha = ordenadas.LastOrDefault(e => e.Minha && !string.IsNullOrWhiteSpace(e.Para));
+        var minha = ordenadas.LastOrDefault(e => Minha(e) && !string.IsNullOrWhiteSpace(e.Para));
 
         return new Estado(
             mensagens,
             DiarioDeTriagem.Quando(ultima.Em),
-            EsperandoVoce: !ultima.Minha,
+            EsperandoVoce: !Minha(ultima),
             Urgencia: comVeredito?.Urgencia ?? "",
             Resumo: comVeredito?.Resumo ?? "",
             Assunto: comAssunto?.Assunto ?? "",
             De: comVeredito?.De ?? ultima.De ?? "",
             Para: minha?.Para ?? "",
-            Iniciada: ordenadas.Any(e => e.Minha && e.Abriu));
+            Iniciada: ordenadas.Any(e => Minha(e) && e.Abriu));
     }
 
     // ─────────────────────────────────────────────────────────────────────────
@@ -548,7 +560,7 @@ public sealed class ArquivoDeConversas
                     if (entradas.Count == 0) continue;
 
                     saida.Add(new Guardada(
-                        chave, ContaDaChave(chave), ThreadDaChave(chave), Resumir(entradas)));
+                        chave, ContaDaChave(chave), ThreadDaChave(chave), Resumir(entradas, ContaDaChave(chave))));
                 }
                 catch { }
             }

@@ -1018,7 +1018,7 @@
                                 <StackPanel>
                                     <TextBlock Text="E-mail" Style="{StaticResource PageTitle}"/>
                                     <TextBlock Style="{StaticResource PageSubtitle}"
-                                               Text="A IA lê a caixa de entrada por IMAP, resume e prioriza. Só leitura: nada é enviado, apagado ou movido no servidor."/>
+                                               Text="A IA lê a caixa de entrada (e as pastas que você escolher) por IMAP, resume e prioriza. Só leitura: nada é enviado, apagado ou movido no servidor."/>
                                 </StackPanel>
                             </Border>
 
@@ -1120,6 +1120,17 @@
                                                                       Data="M6,9 L14,9 A2,2 0 0 1 16,11 L16,15 A2,2 0 0 1 14,17
                                                                             L6,17 A2,2 0 0 1 4,15 L4,11 A2,2 0 0 1 6,9 Z
                                                                             M7,9 L7,6.5 A3,3 0 0 1 13,6.5 L13,9"/>
+                                                            </Button>
+
+                                                            <!-- Pastas: quais pastas e rotulos alem da
+                                                                 caixa de entrada a triagem le. -->
+                                                            <Button Style="{StaticResource AcctButton}"
+                                                                    Margin="0,0,4,0"
+                                                                    Click="PastasDaConta_Click"
+                                                                    ToolTip="Escolher as pastas lidas além da caixa de entrada">
+                                                                <Path Style="{StaticResource AcctIcon}"
+                                                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                                      Data="M3.5,6 L3.5,15 L16.5,15 L16.5,7.5 L9.5,7.5 L8,5.5 L3.5,5.5 Z"/>
                                                             </Button>
 
                                                             <!-- Seta em circulo: esquecer o que ja

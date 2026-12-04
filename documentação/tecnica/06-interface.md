@@ -31,6 +31,7 @@ confirmação antes de ação destrutiva, tooltip fora de área rolável, chips 
 | `FirstRunWindow.xaml.cs` | `Window` | Primeiro arranque (assistente em cinco passos) |
 | `SettingsWindow.xaml.cs` | `Window` | Configurações, oito páginas |
 | `ConfirmDialog.xaml.cs` | `Window` | Confirmação modal fora da conversa |
+| `PastasDaContaWindow.xaml.cs` | `Window` | Modal das Configurações → E-mail: liga e desliga, por conta, as pastas lidas além da INBOX (`Montar`/`Escolher`). Mesma casca do `ConfirmDialog`, linhas com `Switch`. |
 | `ContextSidebar.xaml.cs` | `UserControl` | Estacionado de propósito, sem chamador |
 | `ShadowWidget.xaml.cs` | `Window` | Resto do Shadow antigo de captura de tela; inerte |
 
@@ -299,6 +300,7 @@ acordeão com o histórico curto e as ações (estilos `AcaoDoCorpo`/`AcaoSecund
   `EnquadramentoDoEmail`: remetente, assunto, data, urgência e resumo — nunca o corpo. Na tela, esse
   turno aparece como o cartão "E-MAIL EM CONTEXTO" (`CartaoDoEmail`), e não como bolha do usuário
   (`_bolhaDoTurno`). O corpo só entra se o modelo chamar `mail_read`.
+- **Voltar ao Chat com uma leitura aberta** encerra a conversa do e-mail (`Modo_Checked`): a leitura usa a mesma máquina de bolhas e histórico do chat, então sem isso o chat herdava o cartão e o contexto do e-mail. Começa uma conversa nova (`NovaConversa`, cancelando o turno em curso); a do e-mail fica arquivada e "Abrir com" a retoma. Voltar de dentro da *lista* não mexe na conversa do chat.
 - **Ignorar** e **Descartar conversa** pedem confirmação no `ConfirmDialog` e dizem o que fica e o
   que sai. Ignorar não toca o servidor.
 - **Recarregar** relê uma conversa no servidor e refaz o resumo; custa uma chamada ao modelo, por

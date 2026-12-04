@@ -1673,6 +1673,169 @@ namespace AIB.Tests
         }
 
         // ─────────────────────────────────────────────────────────────────
+        // Pastas além da caixa de entrada
+        // ─────────────────────────────────────────────────────────────────
+
+        private const string Rotulo = "Santo Digital";
+
+        private static LeituraDePasta DoRotulo(uint selo, uint ultimoReal, params MensagemDeEmail[] mensagens)
+            => new(Rotulo, mensagens, selo, ultimoReal);
+
+        [Fact]
+        public async Task ConversaQueUmFiltroTirouDaINBOX_ENTRA_NaTriagem()
+        {
+            // Defeito real (16/10/2026): a resposta do suporte da Santo Digital ("SDSD-85201
+            // Proposta de parceria") caiu num rótulo por causa de um filtro do Gmail que a
+            // tirava da caixa de entrada, e a Ellen nunca a viu. O vigia só lia a INBOX.
+            uint uid = PastasDoEmail.Codificar(1, 40);
+
+            var (vigia, _, email, _) = MontarComPasta(
+                Array.Empty<MensagemDeEmail>(),
+                $"[{{\"uid\":{uid},\"urgencia\":\"media\",\"resumo\":\"responder o suporte\"}}]",
+                ajuste: c => c.MailAccounts[0].Pastas.Add(Rotulo));
+
+            email.Extras = new[] { DoRotulo(7, 40, Msg(uid, assunto: "SDSD-85201 Proposta de parceria")) };
+
+            await vigia.ExecutarAsync(comModelo: true, CancellationToken.None);
+
+            vigia.Ultimo.Itens.Select(i => i.Name).Should().Contain("SDSD-85201 Proposta de parceria");
+        }
+
+        [Fact]
+        public async Task OSegundoDigest_SOMA_NaLista_ENaoSubstitui()
+        {
+            // Defeito real (16/10/2026): "Ler os e-mails agora" com a caixa cheia deixou a tela
+            // com 3 itens no lugar das duas seções que já estavam lá. Cada passada só tria o que
+            // chegou depois da anterior, e o Publicar trocava a lista inteira por esses itens.
+            var (vigia, _, email, _) = MontarComPasta(
+                new[] { Msg(uid: 1, assunto: "Primeiro") },
+                "[{\"uid\":1,\"urgencia\":\"media\",\"resumo\":\"a\"}," +
+                "{\"uid\":2,\"urgencia\":\"media\",\"resumo\":\"b\"}]");
+
+            await vigia.ExecutarAsync(comModelo: true, CancellationToken.None);
+
+            email.Lidas = new[] { Msg(uid: 2, assunto: "Segundo") };
+            await vigia.ExecutarAsync(comModelo: true, CancellationToken.None);
+
+            vigia.Ultimo.Itens.Select(i => i.Name).Should().BeEquivalentTo("Primeiro", "Segundo");
+        }
+
+        [Fact]
+        public async Task ConversaTriadaDeNovo_TROCA_ALinhaAntiga_SemDuplicar()
+        {
+            var (vigia, _, email, _) = MontarComPasta(
+                new[] { Msg(uid: 1, assunto: "Contrato", thread: "t1") },
+                "[{\"uid\":1,\"urgencia\":\"media\",\"resumo\":\"a\"}," +
+                "{\"uid\":2,\"urgencia\":\"maxima\",\"resumo\":\"b\"}]");
+
+            await vigia.ExecutarAsync(comModelo: true, CancellationToken.None);
+
+            email.Lidas = new[] { Msg(uid: 2, assunto: "Contrato", thread: "t1") };
+            await vigia.ExecutarAsync(comModelo: true, CancellationToken.None);
+
+            vigia.Ultimo.Itens.Should().ContainSingle("é a mesma conversa");
+            vigia.Ultimo.Itens[0].Urgency.Should().Be(MailUrgency.Maxima);
+        }
+
+        [Fact]
+        public async Task SemPastasEscolhidas_OVigia_NaoVaiAsPastas()
+        {
+            var (vigia, _, email, _) = MontarComPasta(
+                new[] { Msg(uid: 5, assunto: "Contrato") },
+                "[{\"uid\":5,\"urgencia\":\"media\",\"resumo\":\"responder\"}]");
+
+            await vigia.ExecutarAsync(comModelo: true, CancellationToken.None);
+
+            email.ChamadasDePastas.Should().Be(0, "a conta nunca escolheu pasta além da INBOX");
+        }
+
+        [Fact]
+        public async Task CadaPasta_GUARDA_OPropriPonteiro_SemMexerNoDaINBOX()
+        {
+            uint uid = PastasDoEmail.Codificar(1, 40);
+
+            var (vigia, _, email, pasta) = MontarComPasta(
+                new[] { Msg(uid: 500, assunto: "Contrato") },
+                "[{\"uid\":500,\"urgencia\":\"media\",\"resumo\":\"a\"}," +
+                $"{{\"uid\":{uid},\"urgencia\":\"media\",\"resumo\":\"b\"}}]",
+                ajuste: c => c.MailAccounts[0].Pastas.Add(Rotulo));
+
+            email.Extras = new[] { DoRotulo(7, 40, Msg(uid, assunto: "No rotulo")) };
+
+            await vigia.ExecutarAsync(comModelo: true, CancellationToken.None);
+
+            var depois = new EstadoDasCaixas(pasta).Ler("eu@empresa.com")!;
+            depois.LastTriagedUid.Should().Be(500, "a INBOX avança pelo UID dela");
+            depois.Pastas[Rotulo].LastTriagedUid.Should().Be(40, "o UID da pasta é o real, sem o índice");
+            depois.Pastas[Rotulo].UidValidity.Should().Be(7u);
+        }
+
+        [Fact]
+        public async Task AMesmaMensagem_NaINBOXENoRotulo_ContaUmaVez()
+        {
+            // Um rótulo do Gmail mostra a mesma mensagem da caixa de entrada: UIDs diferentes,
+            // mesmo X-GM-MSGID. Triar as duas dobraria o aviso.
+            uint uid = PastasDoEmail.Codificar(1, 40);
+
+            var (vigia, _, email, _) = MontarComPasta(
+                new[] { Msg(uid: 500, assunto: "Contrato") with { IdGmail = "987" } },
+                "[{\"uid\":500,\"urgencia\":\"media\",\"resumo\":\"a\"}]",
+                ajuste: c => c.MailAccounts[0].Pastas.Add(Rotulo));
+
+            email.Extras = new[] { DoRotulo(7, 40, Msg(uid, assunto: "Contrato") with { IdGmail = "987" }) };
+
+            await vigia.ExecutarAsync(comModelo: true, CancellationToken.None);
+
+            vigia.Ultimo.Itens.Should().ContainSingle();
+        }
+
+        [Fact]
+        public async Task INBOXForaDoAr_NaoImpede_AsPastasDeAvancar()
+        {
+            uint uid = PastasDoEmail.Codificar(1, 40);
+
+            var (vigia, _, email, pasta) = MontarComPasta(
+                Array.Empty<MensagemDeEmail>(),
+                $"[{{\"uid\":{uid},\"urgencia\":\"media\",\"resumo\":\"b\"}}]",
+                ajuste: c => c.MailAccounts[0].Pastas.Add(Rotulo));
+
+            var estado = new EstadoDasCaixas(pasta);
+            estado.Gravar("eu@empresa.com", new EstadoDaCaixa { UidValidity = 1, LastTriagedUid = 400 });
+
+            email.UidValidity = 0;   // a INBOX não foi lida
+            email.Extras = new[] { DoRotulo(7, 40, Msg(uid, assunto: "No rotulo")) };
+
+            await vigia.ExecutarAsync(comModelo: true, CancellationToken.None);
+
+            var depois = estado.Ler("eu@empresa.com")!;
+            depois.LastTriagedUid.Should().Be(400, "o ponteiro da INBOX não é tocado quando ela não foi lida");
+            depois.Pastas[Rotulo].LastTriagedUid.Should().Be(40);
+        }
+
+        [Fact]
+        public void OIndiceDaPasta_NaoMuda_QuandoOutraSaiDaLista()
+        {
+            // O índice vai nos UIDs gravados no arquivo das conversas. Se tirar "B" da lista
+            // mudasse o de "C", as mensagens já vistas passariam a parecer outras.
+            var tres = PastasDoEmail.Indices(new[] { "A", "B", "C" });
+            var duas = PastasDoEmail.Indices(new[] { "A", "C" });
+
+            duas["C"].Should().Be(tres["C"]);
+            duas["A"].Should().Be(tres["A"]);
+            tres.Values.Should().OnlyHaveUniqueItems().And.OnlyContain(i => i >= 1 && i <= 255);
+        }
+
+        [Fact]
+        public void UidCodificado_VoltaAoReal_EAINBOXNaoMuda()
+        {
+            PastasDoEmail.Codificar(0, 11883).Should().Be(11883u, "a INBOX é o índice zero");
+            PastasDoEmail.Real(PastasDoEmail.Codificar(3, 40)).Should().Be(40u);
+            PastasDoEmail.Codificar(3, 40).Should().NotBe(PastasDoEmail.Codificar(4, 40));
+            PastasDoEmail.Codificar(1, PastasDoEmail.MaiorUid + 1).Should().Be(0u,
+                "UID que não cabe fica de fora em vez de colidir");
+        }
+
+        // ─────────────────────────────────────────────────────────────────
         // Andaimes
         // ─────────────────────────────────────────────────────────────────
 
@@ -1745,8 +1908,11 @@ namespace AIB.Tests
 
         private sealed class EmailFalso : IMailService
         {
-            private readonly IReadOnlyList<MensagemDeEmail> _lidas;
+            private IReadOnlyList<MensagemDeEmail> _lidas;
             public EmailFalso(IReadOnlyList<MensagemDeEmail> lidas) => _lidas = lidas;
+
+            /// <summary>Troca o que a próxima leitura devolve — a passada seguinte.</summary>
+            public IReadOnlyList<MensagemDeEmail> Lidas { set => _lidas = value; }
 
             public int Chamadas { get; private set; }
             public bool Disponivel => true;
@@ -1769,6 +1935,19 @@ namespace AIB.Tests
                 Chamadas++;
                 if (Explode) throw new InvalidOperationException("caixa fora do ar");
                 return Task.FromResult(new LeituraDaCaixa(_lidas, UidValidity));
+            }
+
+            /// <summary>O que as pastas extras devolvem, ditado pelo ensaio.</summary>
+            public IReadOnlyList<LeituraDePasta> Extras { get; set; } = Array.Empty<LeituraDePasta>();
+
+            public int ChamadasDePastas { get; private set; }
+
+            public Task<IReadOnlyList<LeituraDePasta>> LerPastasAsync(
+                string e, string s, ImapEndpoint ep, DateTime d, EstadoDaCaixa? g,
+                string eu, IReadOnlyList<string> pastas, CancellationToken ct)
+            {
+                ChamadasDePastas++;
+                return Task.FromResult(Extras);
             }
 
             /// <summary>Selo da caixa, para o ensaio poder simular renumeracao.</summary>
